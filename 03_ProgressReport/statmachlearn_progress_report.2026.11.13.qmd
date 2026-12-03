@@ -1,6 +1,6 @@
 ---
 title: "Statistical Machine Learning: DC Urban Forestry"
-subtitle: "Exploratory Data Analysis"
+subtitle: "LDA and QDA Coding Updates"
 author: "Zak Zerhouni, Andrew Hwang, and Tyler Kolmansberger"
 format: 
   html:
@@ -15,8 +15,6 @@ format:
 date: today
 execute:
   cache: true
-  echo: false
-  output: false
   warning: false
 ---
 
@@ -35,7 +33,12 @@ https://opendata.dc.gov/datasets/DCGIS::urban-forestry-street-trees/about
 #| output: FALSE
 #| warning: FALSE
 #| echo: TRUE
-invisible(lapply(c("tidyverse", "class", "MASS", "mice"), library, character.only=TRUE))
+
+shutup <- function(x){
+  invisible(suppressMessages(x))
+}
+
+shutup(lapply(c("tidyverse", "class", "MASS", "mice"), library, character.only=TRUE))
 ```
 
 ## Loading the data into the R environment
@@ -51,21 +54,13 @@ forestry.all <- suppressMessages(invisible(read_csv(file = "../01_EDA/data/Urban
 ```{r}
 #| echo: TRUE
 #| label: load-dictionary-csv-chunk
-dictionary <- read_csv("../01_EDA/data/forest_dictionary.csv")
+dictionary <- shutup(read_csv("../01_EDA/data/forest_dictionary.csv"))
 ```
 
-
-```{r}
-
-```
-
-
-```{r}
-forestry.all |> mutate(MIN_CROWN_BASE = ifelse(MIN_CROWN_BASE < 0,0,MIN_CROWN_BASE)) -> 
-```
-
+## Data Cleaning and Imputation
 
 ```{r, cache=TRUE}
+#| cache: True
 cleantheforest <- function(data) {
   data <- data[c(-109328,-206288,-160226),]
   data |> mutate(MIN_CROWN_BASE = ifelse(MIN_CROWN_BASE < 0,0,MIN_CROWN_BASE)) -> data
@@ -81,7 +76,7 @@ cleaned.forest |> dplyr::select(CONDITION, DBH, MBG_WIDTH, MBG_LENGTH, TBOX_L, T
 clean.scaled <- cleaned.forest |>
   mutate(across(where(is.numeric), ~ as.numeric(scale(.x))))
 
-imp <- mice(clean.scaled)
+imp <- shutup(mice(clean.scaled,printFlag = F))
 ```
 
 ```{r}
@@ -143,6 +138,7 @@ forest.ready %>% summarize(across(everything(), ~ sum(is.na(.x))))
 colnames(forest.ready)
 ```
 
+# Modeling
 
 ```{r, cache = TRUE}
 #| label: initial-lda-condition
@@ -184,7 +180,7 @@ forest.ready |> colnames()
 #| label: initial-qda-condition
 #| output: true
 #| echo: true
-qda.training.model <- qda(CONDITION ~ . - CONDITION - GENUS_NAME - , data = forest.ready.train)
+qda.training.model <- qda(CONDITION ~ . - CONDITION - GENUS_NAME , data = forest.ready.train)
 
 qda.predictions <- predict(qda.training.model, newdata = forest.ready.test)
 
@@ -230,7 +226,6 @@ num_vars <- c("DBH","TBOX_L","TBOX_W","MBG_WIDTH","MBG_LENGTH","PERIM",
 
 extreme <- apply(abs(forest.ready[num_vars]) > 10, 1, any)
 sum(extreme)
-forest.ready[extreme, c("CONDITION", num_vars)]
 ```
 
 ```{r}
