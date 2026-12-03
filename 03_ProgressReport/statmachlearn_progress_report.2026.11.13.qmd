@@ -58,6 +58,7 @@ dictionary <- shutup(read_csv("../01_EDA/data/forest_dictionary.csv"))
 ```
 
 ## Data Cleaning and Imputation
+### MICE imputation
 
 ```{r, cache=TRUE}
 #| cache: True
@@ -79,15 +80,21 @@ clean.scaled <- cleaned.forest |>
 imp <- shutup(mice(clean.scaled,printFlag = F))
 ```
 
+### Completion of Imputation
+
 ```{r}
 imputed.forest <- complete(imp)
 ```
+
+### Removing Remaining NAs
 
 ```{r}
 imputed.forest |> summarise(across(everything(), ~ sum(is.na(.x)))) %>%
   pivot_longer(everything(), names_to = "column", values_to = "n_na") %>%
   filter(n_na > 0)
 ```
+
+### Checking lost observations
 
 ```{r}
 nrow(imputed.forest |> 
@@ -119,6 +126,8 @@ imputed.forest |>
   summarise(across(everything(), ~ sum(is.na(.x))))
 ```
 
+## Final Review of Data that can't be used
+
 ```{r}
 # The columns that have no condition after our imputation
 # can't provide us with any training data to classify on.
@@ -139,6 +148,8 @@ colnames(forest.ready)
 ```
 
 # Modeling
+
+## LDA
 
 ```{r, cache = TRUE}
 #| label: initial-lda-condition
@@ -164,6 +175,8 @@ table(forest.ready.test$CONDITION,lda.predictions$class)
 mean(lda.predictions$class != forest.ready.test$CONDITION)
 ```
 
+### Leave One Out Cross Validation
+
 ```{r}
 # Leave one out cross validation
 lda.model.cv <- lda(CONDITION ~ . - CONDITION, data = forest.ready, CV=TRUE)
@@ -174,7 +187,7 @@ mean(lda.model.cv$class != forest.ready$CONDITION)
 ```{r}
 forest.ready |> colnames()
 ```
-
+## QDA
 
 ```{r, cache = TRUE}
 #| label: initial-qda-condition
@@ -238,5 +251,10 @@ qda.model.cv <- qda(CONDITION ~ DBH + MBG_LENGTH + TBOX_L + TBOX_W + MAX_CROWN_H
 sum(is.na(qda.model.cv$class))
 mean(qda.model.cv$class != forest.clean$CONDITION)
 ```
+
+```{r}
+
+```
+
 
 

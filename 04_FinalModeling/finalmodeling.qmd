@@ -6,6 +6,16 @@ execute:
   cache: TRUE
 ---
 
+## Load Required Packages
+
+```{r}
+shutup <- function(x){
+  invisible(suppressMessages(x))
+}
+
+shutup(lapply(c("tidyverse", "class", "MASS", "mice"), library, character.only=TRUE))
+```
+
 ## Load Imputed Data
 
 ```{r}
@@ -21,15 +31,7 @@ forimp$Y <- as_factor(x = forimp$CONDITION) |> fct_relevel("Dead","Poor","Fair",
 forimp$genusfactor <- as.factor(forimp$GENUS_NAME)
 ```
 
-## Load Required Packages
 
-```{r}
-shutup <- function(x){
-  invisible(suppressMessages(x))
-}
-
-shutup(lapply(c("tidyverse", "class", "MASS", "mice"), library, character.only=TRUE))
-```
 
 ## K Nearest Neighbors
 
@@ -84,7 +86,7 @@ for (i in 1:Kmax) {
 # Result for 200 -> 0.7157424
 ```
 
-KNN is operationally inefficient. While we get better results with a higher k,  
+KNN is operationally inefficient. While we get better results with a higher k than 25, they are not much better than the range of values we got between 22-25. k=40, k=100, and k=200 only increase the classification rate by 1/1000 compared to k=25. We have chosen to proceed with the k tuned to 25.
 
 ```{r}
 plot(c(1:Kmax), class.rate, xlab="K", ylab="Correct classification rate")
@@ -117,24 +119,53 @@ tenfold_knn(X,Y,25)
 ## Linear Discriminant Analysis
 
 ```{r}
-tenfoldCV <- function(X,Y,k, ) {
+# Max Mean and Max Crown Height highly correlated > 0.9
+# PERIM, MBG_Length, and MBG_Width highly correlated > 0.9
+forimp.lda <- forimp |> dplyr::select(-CONDITION, -PERIM, -MBG_LENGTH, - MAX_MEAN, - GENUS_NAME, - genusfactor)
+
+X <- forimp.lda |> dplyr::select(-Y)
+Y <- forimp.lda$Y
+
+tenfold_lda <- function(data,X,Y ) {
   folds <- sample(rep(1:10, length.out = nrow(X)))
   error <- numeric(10)
   for (i in 1:10) {
     train.index <- folds != i
-    Xtrain <- X[train.index,]
+    train <- data[train.index,]
     Xtest <- X[!train.index,]
-    Ytrain <- Y[train.index]
     Ytest <- Y[!train.index]
-    pred <- knn(train = Xtrain, test = Xtest, cl = Ytrain, k = 25)
-    error[i] <-  mean(pred != Ytest)
+    ldamodel <- lda(Y ~ ., data = train)
+    pred <- predict(ldamodel, Xtest)
+    error[i] <-  mean(pred$class != Ytest)
   }
   mean(error)
 }
+
+tenfold_lda(forimp.lda,X,Y)
 ```
 
 
 ## Quadratic Discriminant Analysis
+
+```{r}
+tenfold_qda <- function(data,X,Y ) {
+  folds <- sample(rep(1:10, length.out = nrow(X)))
+  error <- numeric(10)
+  for (i in 1:10) {
+    train.index <- folds != i
+    train <- data[train.index,]
+    Xtest <- X[!train.index,]
+    Ytest <- Y[!train.index]
+    qdamodel <- qda(Y ~ ., data = train)
+    pred <- predict(qdamodel, Xtest)
+    error[i] <-  mean(pred$class != Ytest)
+  }
+  mean(error)
+}
+
+tenfold_qda(forimp.lda,X,Y)
+```
+
 
 ## Principal Component Regression
 
