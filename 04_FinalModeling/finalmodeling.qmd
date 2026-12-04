@@ -9,11 +9,12 @@ execute:
 ## Load Required Packages
 
 ```{r}
+#| label: Load Packages
 shutup <- function(x){
   invisible(suppressMessages(x))
 }
 
-shutup(lapply(c("tidyverse", "class", "MASS", "mice", "tree"), library, character.only=TRUE))
+shutup(lapply(c("tidyverse", "class", "MASS", "mice", "tree", "randomForest"), library, character.only=TRUE))
 ```
 
 ## Load Imputed Data and Setup
@@ -21,6 +22,7 @@ shutup(lapply(c("tidyverse", "class", "MASS", "mice", "tree"), library, characte
 Our imputed data comes scaled as it was required for the MICE imputation method.
 
 ```{r}
+#| label: Read in data
 # Cleaned and scaled data
 imputed_forestry <- readRDS("../data/imputed_forestry.rds")
 
@@ -28,14 +30,25 @@ forimp <- imputed_forestry
 ```
 
 ```{r}
+#| label: Convert to factors and set aside holdout data
 forimp$Y <- as_factor(x = forimp$CONDITION) |> fct_relevel("Dead","Poor","Fair", "Good", "Excellent")
 
 forimp$genusfactor <- as.factor(forimp$GENUS_NAME)
+
+holdout.ratio <- 9/10
+
+holdout.size <- holdout.ratio * nrow(forimp)
+
+holdout.index <- sample(1:nrow(forimp), holdout.size)
+
+holdout.data <- forimp[-holdout.index,]
+forimp <- forimp[holdout.index,]
 ```
 
 ### Generate Results Dataframe
 
 ```{r}
+#| label: Create Results dataframe
 results <- data.frame(model = character(), CVmissclass = numeric())
 ```
 
@@ -43,11 +56,16 @@ results <- data.frame(model = character(), CVmissclass = numeric())
 
 ### Tuning k for KNN
 
-```{r, cache=TRUE}
-#| cache: True
-#| execute: False
-
+```{r}
+#| label: Set Seed
 set.seed(8675309)
+```
+
+
+```{r, cache=TRUE}
+#| label: KNN Tuning
+#| execute: False
+#| eval: False
 
 X <- forimp |> dplyr::select(-c(Y,CONDITION)) |> dplyr::select(where(is.numeric))
 Y <- forimp$Y
@@ -73,26 +91,37 @@ for (i in 1:Kmax) {
 # knn.pred <- knn(train = Xtrain, test = Xtest, cl = Ytrain, k = 200)
 # mean(Ytest == knn.pred)
 
+saveRDS(class.rate, "../data/classrate25.RDS")
+
 # Result for 25 ->  0.71432
 # Result for 40  -> 0.7155367
 # Result for 100 -> 0.7157595
 # Result for 200 -> 0.7157424
 ```
 
-KNN is operationally inefficient. While we get better results with a higher k than 25, they are not much better than the range of values we got between 22-25. k=40, k=100, and k=200 only increase the classification rate by 1/1000 compared to k=25. We have chosen to proceed with the k tuned to 25.
+
+
+KNN is computationally costly. While we get better results with a higher k than 25, they are not much better than the range of values we got between 22-25. k=40, k=100, and k=200 only increase the classification rate by 1/1000 compared to k=25. We have chosen to proceed with the k tuned to 25.
 
 ### KNN k tuning plot
 
 ```{r}
+#| label: KNN Tuning Plot
+Kmax = 25
+class.rate <- readRDS("../data/classrate25.RDS")
+
 plot(c(1:Kmax), class.rate, xlab="K", ylab="Correct classification rate")
 ```
 
 ### CV on KNN with k=25
 
 ```{r, cache=TRUE}
-#| cache: TRUE
 #| label: KNN - 10 Fold Cross Validation
 # 10 Fold KNN Function
+
+X <- forimp |> dplyr::select(-c(Y,CONDITION)) |> dplyr::select(where(is.numeric))
+Y <- forimp$Y
+
 tenfold_knn <- function(X,Y,k) {
   folds <- sample(rep(1:10, length.out = nrow(X)))
   error <- numeric(10)
@@ -115,7 +144,8 @@ results |> add_row(model = "KNN", CVmissclass = tenfold_knn(X,Y,25)) -> results
 
 ## Linear Discriminant Analysis
 
-```{r}
+```{r, cache=TRUE}
+#| label: LDA 10 Fold CV
 # Max Mean and Max Crown Height highly correlated > 0.9
 # PERIM, MBG_Length, and MBG_Width highly correlated > 0.9
 forimp.lda <- forimp |> dplyr::select(-CONDITION, -PERIM, -MBG_LENGTH, - MAX_MEAN, - GENUS_NAME, - genusfactor)
@@ -145,7 +175,14 @@ results |> add_row(model = "LDA", CVmissclass = tenfold_lda(forimp.lda,X,Y)) -> 
 
 ## Quadratic Discriminant Analysis
 
-```{r}
+```{r, cache=TRUE}
+#| label: QDA 10 Fold CV
+
+forimp.qda <- forimp |> dplyr::select(-CONDITION, -PERIM, -MBG_LENGTH, - MAX_MEAN, - GENUS_NAME, - genusfactor, - CURB, - OWNERSHIP)
+
+X <- forimp.lda |> dplyr::select(-Y)
+Y <- forimp.lda$Y
+
 tenfold_qda <- function(data,X,Y ) {
   folds <- sample(rep(1:10, length.out = nrow(X)))
   error <- numeric(10)
@@ -160,29 +197,16 @@ tenfold_qda <- function(data,X,Y ) {
   }
   mean(error)
 }
-
+saveRDS(forimp.lda,"../data/forimp.lda.rds")
 #tenfold_qda(forimp.lda,X,Y)
-results |> add_row(model = "QDA", CVmissclass = tenfold_qda(forimp.lda,X,Y)) -> results
+results |> add_row(model = "QDA", CVmissclass = tenfold_qda(forimp.qda,X,Y)) -> results
 ```
 
 ## Tree Methods
 
-```{r}
-forimp.lda <- forimp |> dplyr::select(-CONDITION, -PERIM, -MBG_LENGTH, - MAX_MEAN, - GENUS_NAME, - genusfactor)
-```
+```{r, cache=TRUE}
+#| label: Random Forest 10 Fold CV
 
-```{r}
-library(tree)
-set.seed(1)
-x <- setdiff(names(df), "y")
-rf <- lapply(1:200, function(i) tree(reformulate(sample(x, max(1, floor(sqrt(length(x))))), "y"),
-  df[sample(nrow(df), replace = TRUE), ], control = tree.control(nrow(df), mincut = 1, minsize = 2, mindev = 0)))
-votes <- sapply(rf, function(t) as.character(predict(t, df, type = "class")))
-pred  <- apply(votes, 1, function(v) names(which.max(table(v))))
-```
-
-```{r}
-library(randomForest)
 
 forimp.lda <- forimp |> dplyr::select(-CONDITION, -PERIM, -MBG_LENGTH, - MAX_MEAN, - GENUS_NAME, - genusfactor)
 
@@ -200,7 +224,7 @@ tenfold_randomforest <- function(data,X,Y ) {
     train <- data[train.index,]
     Xtest <- X[!train.index,]
     Ytest <- Y[!train.index]
-    randforest <- randomForest(Y ~ ., data = forimp.lda) #default is 500
+    randforest <- randomForest(Y ~ ., data = train) #default is 500
     pred <- predict(randforest, Xtest)
     error[i] <-  mean(pred != Ytest)
   }
@@ -209,13 +233,61 @@ tenfold_randomforest <- function(data,X,Y ) {
 
 # tenfold_randomforest(forimp.lda,X,Y)
 
-results |> add_row(model = "Random Forest", 
-                   CVmissclass = tenfold_randomforest(forimp.lda,X,Y)) -> results
+results |> add_row(model = "Random Forest", CVmissclass = tenfold_randomforest(forimp.lda,X,Y)) -> results
+```
+
+## 10 Fold CV Results
+
+```{r}
+results
+```
+
+## Holdout data comparison
+
+```{r, cache=TRUE}
+#| label: Holdout Comparison
+
+results.holdout <- data.frame(model = character(), HoldoutMissclass = numeric())
+
+
+X <- forimp |> dplyr::select(-c(Y,CONDITION)) |> dplyr::select(where(is.numeric))
+Y <- forimp$Y
+
+Xholdout <- holdout.data |> dplyr::select(-c(Y,CONDITION)) |> dplyr::select(where(is.numeric))
+
+Yholdout <- holdout.data$Y
+
+pred <- knn(train = X, test = Xholdout, cl = Y, k = 25)
+
+results.holdout |> add_row(model = "KNN", HoldoutMissclass = mean(pred == Yholdout)) -> results.holdout
+
+forimp.lda <- forimp |> dplyr::select(-CONDITION, -PERIM, -MBG_LENGTH, - MAX_MEAN, - GENUS_NAME, - genusfactor)
+
+Xholdout <- holdout.data |> dplyr::select(-CONDITION, -Y, -PERIM, -MBG_LENGTH, - MAX_MEAN, - GENUS_NAME, - genusfactor)
+
+Yholdout <- holdout.data$Y
+
+ldamodel <- lda(Y ~ ., data = forimp.lda)
+pred <- predict(ldamodel, Xholdout)$class
+
+results.holdout |> add_row(model = "LDA", HoldoutMissclass = mean(pred == Yholdout)) -> results.holdout
+
+qdamodel <- qda(Y ~ ., data = forimp.lda)
+pred <- predict(qdamodel, Xholdout)$class
+
+results.holdout |> add_row(model = "QDA", HoldoutMissclass = mean(pred == Yholdout)) -> results.holdout
+
+randforest <- randomForest(Y ~ ., data = forimp.lda)
+pred <- predict(randforest, Xholdout)
+
+results.holdout |> add_row(model = "Random Forest", HoldoutMissclass = mean(pred == Yholdout)) -> results.holdout
+```
+
+```{r}
+results.holdout
 ```
 
 
+<!--## Support Vector Machines -->
 
-
-## Support Vector Machines
-
-Bootstrapping can estimate the model's accuracy and tune it.
+<!--Bootstrapping can estimate the model's accuracy and tune it.-->
