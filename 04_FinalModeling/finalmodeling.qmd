@@ -13,10 +13,12 @@ shutup <- function(x){
   invisible(suppressMessages(x))
 }
 
-shutup(lapply(c("tidyverse", "class", "MASS", "mice"), library, character.only=TRUE))
+shutup(lapply(c("tidyverse", "class", "MASS", "mice", "tree"), library, character.only=TRUE))
 ```
 
-## Load Imputed Data
+## Load Imputed Data and Setup
+
+Our imputed data comes scaled as it was required for the MICE imputation method.
 
 ```{r}
 # Cleaned and scaled data
@@ -31,13 +33,15 @@ forimp$Y <- as_factor(x = forimp$CONDITION) |> fct_relevel("Dead","Poor","Fair",
 forimp$genusfactor <- as.factor(forimp$GENUS_NAME)
 ```
 
+### Generate Results Dataframe
+
 ```{r}
 results <- data.frame(model = character(), CVmissclass = numeric())
 ```
 
-
-
 ## K Nearest Neighbors
+
+### Tuning k for KNN
 
 ```{r, cache=TRUE}
 #| cache: True
@@ -47,21 +51,6 @@ set.seed(8675309)
 
 X <- forimp |> dplyr::select(-c(Y,CONDITION)) |> dplyr::select(where(is.numeric))
 Y <- forimp$Y
-
-folds <- sample(rep(1:10, length.out = nrow(forimp)))
-
-# 10 Fold KNN Function
-tenfold_knn <- function(X,Y,k) {
-  folds <- sample(rep(1:10, length.out = nrow(forimp)))
-  for (i in 1:10) {
-    train.index <- folds != i
-    Xtrain <- X[train.index,]
-    Xtest <- X[!train.index]
-    Ytrain <- Y[[train.index,]]
-    Ytest <- Y[!train.index]
-    prediction(knn(train = Xtrain, test = Xtest, cl = Ytrain, k = k))
-  }
-}
 
 ratio <- 7/10
 n <- nrow(forimp)
@@ -92,9 +81,13 @@ for (i in 1:Kmax) {
 
 KNN is operationally inefficient. While we get better results with a higher k than 25, they are not much better than the range of values we got between 22-25. k=40, k=100, and k=200 only increase the classification rate by 1/1000 compared to k=25. We have chosen to proceed with the k tuned to 25.
 
+### KNN k tuning plot
+
 ```{r}
 plot(c(1:Kmax), class.rate, xlab="K", ylab="Correct classification rate")
 ```
+
+### CV on KNN with k=25
 
 ```{r, cache=TRUE}
 #| cache: TRUE
@@ -172,13 +165,57 @@ tenfold_qda <- function(data,X,Y ) {
 results |> add_row(model = "QDA", CVmissclass = tenfold_qda(forimp.lda,X,Y)) -> results
 ```
 
-
-## Principal Component Regression
-
-
-
-## Partial Least Squares
-
 ## Tree Methods
 
-## SVM
+```{r}
+forimp.lda <- forimp |> dplyr::select(-CONDITION, -PERIM, -MBG_LENGTH, - MAX_MEAN, - GENUS_NAME, - genusfactor)
+```
+
+```{r}
+library(tree)
+set.seed(1)
+x <- setdiff(names(df), "y")
+rf <- lapply(1:200, function(i) tree(reformulate(sample(x, max(1, floor(sqrt(length(x))))), "y"),
+  df[sample(nrow(df), replace = TRUE), ], control = tree.control(nrow(df), mincut = 1, minsize = 2, mindev = 0)))
+votes <- sapply(rf, function(t) as.character(predict(t, df, type = "class")))
+pred  <- apply(votes, 1, function(v) names(which.max(table(v))))
+```
+
+```{r}
+library(randomForest)
+
+forimp.lda <- forimp |> dplyr::select(-CONDITION, -PERIM, -MBG_LENGTH, - MAX_MEAN, - GENUS_NAME, - genusfactor)
+
+X <- forimp.lda |> dplyr::select(-Y)
+Y <- forimp.lda$Y
+
+# rf <- randomForest(Y ~ ., data = forimp.lda)   # y must be a factor for classification
+# pred <- predict(rf, X)
+
+tenfold_randomforest <- function(data,X,Y ) {
+  folds <- sample(rep(1:10, length.out = nrow(X)))
+  error <- numeric(10)
+  for (i in 1:10) {
+    train.index <- folds != i
+    train <- data[train.index,]
+    Xtest <- X[!train.index,]
+    Ytest <- Y[!train.index]
+    randforest <- randomForest(Y ~ ., data = forimp.lda) #default is 500
+    pred <- predict(randforest, Xtest)
+    error[i] <-  mean(pred != Ytest)
+  }
+  mean(error)
+}
+
+# tenfold_randomforest(forimp.lda,X,Y)
+
+results |> add_row(model = "Random Forest", 
+                   CVmissclass = tenfold_randomforest(forimp.lda,X,Y)) -> results
+```
+
+
+
+
+## Support Vector Machines
+
+Bootstrapping can estimate the model's accuracy and tune it.

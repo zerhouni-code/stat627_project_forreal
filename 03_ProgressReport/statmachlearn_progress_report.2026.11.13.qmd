@@ -256,5 +256,6 @@ mean(qda.model.cv$class != forest.clean$CONDITION)
 
 ```
 
-
+Classifiction Methods Short List:
+  KNN, Logisitc Regression, LDA, QDA, Tree Methods, Support Vector Machines
 
