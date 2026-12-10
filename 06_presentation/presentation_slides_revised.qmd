@@ -1,0 +1,322 @@
+---
+title: "Statistical Machine Learning: DC Urban Forestry"
+subtitle: "Dataset Background, EDA, and Modeling Approaches"
+author: "Tyler Kolmansberger, Zak Zerhouni, Andrew Hwang"
+format: revealjs
+date: today
+execute:
+  cache: True
+---
+
+## Dataset Background: Data Source
+
+```{r}
+#| include: false
+library(tidyverse)
+library(knitr)
+forestry.all <- read_csv("../01_EDA/data/Urban_Forestry_Street_Trees.csv",
+                         col_select = c(-36, -37, -40))
+n_rows <- nrow(forestry.all)
+n_cols <- ncol(forestry.all)
+dim(forestry.all)
+```
+
+- **Dataset:** DC Urban Forestry Street Trees (`Urban_Forestry_Street_Trees.csv`)
+- **Source:** Open Data DC / DC Urban Forestry Division
+- **Unit of observation:** one street tree (identified by `OBJECTID` / `GLOBALID`)
+- **Size:** 222830 x 47
+
+## Dataset Variables
+
+- **Contents:**
+  - Tree attributes: species (`SCI_NM`, `GENUS_NAME`), size (`DBH`), `CONDITION`
+  - Site attributes: tree box size (`TBOX_L`, `TBOX_W`), `WARD`, `CURB`, `SIDEWALK`, `WIRES`
+  - Lidar-derived crown measurements (2020, in feet): `MBG_WIDTH`, `MBG_LENGTH`, `MAX_MEAN`, `MAX_CROWN_HEIGHT`
+  - Administrative fields: `CREATED_DATE`, `LAST_EDITED_DATE`, `RETIREDDT`
+  - Location: `X`, `Y` coordinates
+
+## Dataset Background: Variables of Interest
+
+- **Possible response:** `CONDITION` (categorical)
+  - Collapse into "good" vs. "bad" for logistic regression
+  - Estimate the probability a tree is in good condition
+- **Numeric predictors:** `DBH`, `TBOX_L`, `TBOX_W`, `MBG_WIDTH`, `MAX_CROWN_HEIGHT`
+- **Categorical predictors:** `GENUS_NAME`, `WARD`, `WIRES`, `CURB`, `SIDEWALK`
+
+## Exploratory Data Analysis: Condition Obstacles
+
+```{r}
+#| include: false
+livetrees <- forestry.all |> filter(RETIREDDT != "NA")
+nrow(livetrees)
+```
+
+- **Retired vs. living trees** (`RETIREDDT`)
+
+  - Splits the data into two populations
+  - Only 5,452 trees have a retirement date
+
+## Missing/Invalid Data
+
+- Several columns have \> 100,000 `NA`s *(list them from the NA table)*
+
+- Missingness for the model variables checked as % missing (`CONDITION`, predictors)
+
+- **Invalid values**
+
+  - Negative `DBH` values present
+  - Extreme `DBH` values \> 100 inches
+  - Extreme `TBOX_L` outlier (one record flagged for review)
+
+- **Cleaning decision:** `DBH` restricted to 0 to 100 for plots, [**decide about modeling**]{.underline}.
+
+```{r}
+#| include: false
+dist_vars <- forestry.all |>
+  filter(DBH > 0, DBH < 100) |>
+  select(DBH, MBG_WIDTH, MBG_LENGTH, MAX_MEAN, MAX_CROWN_HEIGHT, TBOX_L) |>
+  pivot_longer(everything(), names_to = "variable", values_to = "value")
+```
+
+## Exploratory Data Analysis (pt 1): Numeric Variables
+
+```{r}
+#| echo: false
+#| warning: false
+#| fig-width: 10
+#| fig-height: 5
+ggplot(dist_vars, aes(value)) +
+  geom_histogram(bins = 40, na.rm = TRUE) +
+  facet_wrap(~variable, scales = "free") +
+  theme_minimal()
+```
+
+## Exploratory Data Analysis (pt 2): Numeric Variables
+
+```{r}
+#| echo: false
+#| warning: false
+#| fig-width: 10
+#| fig-height: 5
+print(
+  ggplot(dist_vars, aes(y = value)) +
+    geom_boxplot(na.rm = TRUE) +
+    facet_wrap(~variable, scales = "free_y") +
+    theme_minimal()
+)
+```
+
+```{r}
+#| echo: false
+plot(1:10)
+```
+
+## Exploratory Data Analysis (pt 1): Relationships and Spatial View
+
+- **Correlation among numeric predictors**
+
+  - `MBG_WIDTH` and `MBG_LENGTH` correlation: \[value from `cor(forestry.pairs)`\]
+  - Collinearity check on `DBH`, `TBOX_L`, `TBOX_W`, `MBG_WIDTH`, `MAX_CROWN_HEIGHT`
+  - `MBG_WIDTH` is the main concern; no other pair above \~0.6
+
+- **Spatial distribution:** `X` vs. `Y` scatter shows tree locations across the city
+
+
+## Validation Approach
+
+- **Holdout split:** 80% training pool / 20% holdout (seed 8675309)
+  - The holdout is untouched until the final comparison
+- **Tuning on the training pool:**
+  - KNN, LDA, QDA: 10-fold cross-validation
+  - Random Forest: out-of-bag (OOB) error
+  - Neural Network: 3-fold CV on a 20% stratified sample
+- **Final models** are refit on the full training pool and scored once on the holdout
+- **Metrics:** misclassification rate (lower is better) and balanced accuracy (average recall across the 5 classes, higher is better)
+
+## Machine Learning Algorithm #1, KNN
+
+- **Overview:** *K Nearest Neighbors Method*
+- **Assumptions:** *No underlying assumptions, non-parametric*
+  - Distance-based, so predictors are on a common scale
+  - Tune K to minimize misclassification without excess computational cost
+
+## Machine Learning Algorithm #1, KNN
+
+```{r}
+#| echo: false
+#| warning: false
+knn.rate <- readRDS("../data/10foldcv_classrate100.RDS")
+plot(1:100, knn.rate, xlab = "K", ylab = "10-fold CV misclassification rate",
+     main = "KNN Tuning", pch = "+")
+abline(v = which.min(knn.rate), lty = 2)
+```
+
+- 10-fold CV for K = 1 to 100, using the FNN package (one neighbor search per fold, reused for every K)
+- Error flattens after K ≈ 25; the minimum is at K = 70 (`r round(100 * min(knn.rate), 2)`%)
+- Going from K = 25 to K = 70 improves misclassification by less than 0.2%
+
+## Machine Learning Algorithm #2 LDA
+
+- **Overview:** *Linear Discriminant Analysis*
+- **Assumptions:** *Assumes normal distribution, equal covariance*
+
+## Machine Learning Algorithm #2 LDA {.smaller}
+
+```{r}
+#| echo: false
+#| warning: false
+cor_mat <- readRDS("../data/cor_mat.rds")
+short_names <- c("MAX_MEAN", "CROWN_HT", "PERIM", "MBG_LEN", "MBG_WID")
+rownames(cor_mat) <- short_names
+kable(round(cor_mat, 2), col.names = short_names)
+```
+
+- Max Mean and Max Crown Height highly correlated > 0.9
+- PERIM, MBG_Length, and MBG_Width highly correlated > 0.9
+  - In our analysis we pruned these variables for both LDA and QDA
+
+## Machine Learning Algorithm #2 LDA {.smaller}
+
+```{r}
+#| echo: false
+#| warning: false
+lda_grid <- readRDS("../data/lda_grid.rds")
+kable(lda_grid, digits = 4, col.names = c("Prior", "Method", "CV Misclass"))
+```
+
+- Tuned the prior (default = class proportions vs. equal) and the covariance estimation method with 10-fold CV
+- Best: default prior with `method = "t"` (robust to outliers), at `r round(100 * min(lda_grid$class.rate, na.rm = TRUE), 2)`%
+- Equal priors performed much worse, since they push predictions toward the rare classes
+- 11 predictors: DBH, MBG_WIDTH, TBOX_L, TBOX_W, MAX_CROWN_HEIGHT, MIN_CROWN_BASE, DTM_MEAN, SIDEWALK, WIRES, CURB, and OWNERSHIP
+
+## Machine Learning Algorithm #3 QDA
+
+- **Overview:** *Quadratic Discriminant Analysis*
+- **Assumptions:** *Assumes normal distribution, does not assume equal covariance*
+
+## Machine Learning Algorithm #3 QDA
+
+```{r}
+#| echo: false
+#| warning: false
+kable(round(cor_mat, 2), col.names = short_names)
+```
+
+- Same correlated variables pruned as for LDA
+- Also dropped CURB and OWNERSHIP, two categorical variables, because some classes had too few trees to estimate a separate covariance matrix
+
+## Machine Learning Algorithm #3 QDA {.smaller}
+
+```{r}
+#| echo: false
+#| warning: false
+qda_grid <- readRDS("../data/qda_grid.rds")
+kable(qda_grid, digits = 4, col.names = c("Prior", "Method", "CV Misclass"))
+```
+
+- Same prior and method grid as LDA, using 10-fold CV
+- Best: default prior with `method = "moment"`, at `r round(100 * min(qda_grid$class.rate, na.rm = TRUE), 2)`%
+- 9 predictors: DBH, MBG_WIDTH, TBOX_L, TBOX_W, MAX_CROWN_HEIGHT, MIN_CROWN_BASE, DTM_MEAN, SIDEWALK, and WIRES
+
+## Machine Learning Algorithm #4 Random Forest
+
+- **Overview:** *Random Forest*
+- **Assumptions:** *Non-Parametric, makes no assumptions on distribution or covariance*
+- Tuned with **out-of-bag (OOB) error**: each tree is tested on the rows it did not train on, so no separate CV loop is needed
+
+## Machine Learning Algorithm #4 Random Forest
+
+```{r}
+#| echo: false
+#| warning: false
+rf_grid <- readRDS("../data/rf_grid.rds")
+plot(rf_grid$mtry, rf_grid$class.rate, type = "b",
+     xlab = "mtry (predictors tried at each split)", ylab = "OOB misclassification",
+     main = "Random Forest: mtry")
+```
+
+- Tested mtry = 1 to 11
+- Best: mtry = 2, at `r round(100 * min(rf_grid$class.rate), 2)`%
+- The default (⌊√11⌋ = 3) was nearly identical, so the model is not very sensitive to mtry
+
+## Machine Learning Algorithm #4 Random Forest
+
+```{r}
+#| echo: false
+#| warning: false
+err <- readRDS("../data/rf_err_rate.rds")
+plot(err[, "OOB"], type = "l", xlab = "Number of trees", ylab = "OOB misclassification",
+     main = "Random Forest: number of trees")
+```
+
+- OOB error flattens by about 100–200 trees, so the default of 500 is plenty
+- nodesize (1, 5, 10, 20, 50) made no meaningful difference, so we kept the default of 1
+- Final settings: mtry = 2, ntree = 500, nodesize = 1
+
+## Machine Learning Algorithm #5 Neural Network
+
+- **Overview:** *Single hidden layer neural network* (`nnet`)
+- **Assumptions:** *No distributional assumptions; needs scaled inputs*
+- Trained with class weights, so each condition class counts equally
+
+## Machine Learning Algorithm #5 Neural Network {.smaller}
+
+```{r}
+#| echo: false
+#| warning: false
+nn_grid <- readRDS("../data/nn_grid.rds")
+kable(nn_grid, digits = 4, row.names = FALSE,
+      col.names = c("Hidden neurons", "Decay", "Balanced accuracy", "SD"))
+```
+
+- Tuned hidden layer size and weight decay with 3-fold CV on a 20% stratified sample, for speed
+- Scored by balanced accuracy, since the model is class-weighted
+- Best: size = 3, decay = 0.01
+- *(interpretation to add)*
+
+## Results and Findings: Cross-Validation
+
+```{r}
+#| echo: false
+#| warning: false
+cv_results <- data.frame(
+  Model = c("KNN (K = 70)", "LDA", "QDA", "Random Forest"),
+  Validation = c("10-fold CV", "10-fold CV", "10-fold CV", "OOB"),
+  Misclass = c(knn.rate[70],
+               min(lda_grid$class.rate, na.rm = TRUE),
+               min(qda_grid$class.rate, na.rm = TRUE),
+               min(rf_grid$class.rate))
+)
+kable(cv_results, digits = 4)
+```
+
+- Random Forest performed best, with KNN and LDA close behind
+- QDA was clearly worse
+- The neural network is not in this table because it was tuned on balanced accuracy
+
+## Hold-Out {.smaller}
+
+```{r}
+#| echo: false
+#| warning: false
+holdout <- readRDS("../data/holdout_results_balanced.rds")
+kable(holdout, digits = 4, row.names = FALSE,
+      col.names = c("Model", "Holdout Misclass", "Holdout Balanced Accuracy"))
+```
+
+- Random Forest had the lowest holdout misclassification (27.9%)
+- KNN, LDA, and the unweighted neural network were close behind (about 28.4%)
+- QDA rose from 33.4% in CV to 37.2% on the holdout, a sign of overfitting
+- The class-weighted neural network had the worst misclassification but the best balanced accuracy
+
+## Hold-Out: What Balanced Accuracy Shows
+
+- Balanced accuracy averages each class's recall; random guessing across 5 classes gives 20%
+- KNN, LDA, and the unweighted neural network score close to 20%
+  - This suggests they predict mostly the majority class
+  - Their low misclassification largely reflects class imbalance
+- The class-weighted neural network (37.5%) gives up overall accuracy to recognize the rarer condition classes
+- The choice of best model depends on the goal: overall accuracy (Random Forest) or identifying trees in poor condition (weighted neural network)
+ {.smaller}
+## Pros and Cons of Analysis and Models.
+

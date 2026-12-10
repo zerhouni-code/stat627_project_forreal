@@ -1,0 +1,229 @@
+---
+title: "Statistical Machine Learning: DC Urban Forestry"
+subtitle: "Dataset Background, EDA, and Modeling Approaches"
+author: "Tyler Kolmansberger, Zak Zerhouni, Andrew Hwang"
+format: revealjs
+date: today
+---
+
+## Dataset Background: Data Source
+
+```{r}
+#| include: false
+library(tidyverse)
+library(knitr)
+forestry.all <- read_csv("../01_EDA/data/Urban_Forestry_Street_Trees.csv",
+                         col_select = c(-36, -37, -40))
+n_rows <- nrow(forestry.all)
+n_cols <- ncol(forestry.all)
+dim(forestry.all)
+```
+
+- **Dataset:** DC Urban Forestry Street Trees (`Urban_Forestry_Street_Trees.csv`)
+- **Source:** Open Data DC / DC Urban Forestry Division
+- **Unit of observation:** one street tree (identified by `OBJECTID` / `GLOBALID`)
+- **Size:** 222830 x 47
+
+## Dataset Variables
+
+- **Contents:**
+  - Tree attributes: species (`SCI_NM`, `GENUS_NAME`), size (`DBH`), `CONDITION`
+  - Site attributes: tree box size (`TBOX_L`, `TBOX_W`), `WARD`, `CURB`, `SIDEWALK`, `WIRES`
+  - Lidar-derived crown measurements (2020, in feet): `MBG_WIDTH`, `MBG_LENGTH`, `MAX_MEAN`, `MAX_CROWN_HEIGHT`
+  - Administrative fields: `CREATED_DATE`, `LAST_EDITED_DATE`, `RETIREDDT`
+  - Location: `X`, `Y` coordinates
+
+## Dataset Background: Variables of Interest
+
+- **Possible response:** `CONDITION` (categorical)
+  - Collapse into "good" vs. "bad" for logistic regression
+  - Estimate the probability a tree is in good condition
+- **Numeric predictors:** `DBH`, `TBOX_L`, `TBOX_W`, `MBG_WIDTH`, `MAX_CROWN_HEIGHT`
+- **Categorical predictors:** `GENUS_NAME`, `WARD`, `WIRES`, `CURB`, `SIDEWALK`
+
+## Exploratory Data Analysis: Condition Obstacles
+
+```{r}
+#| include: false
+livetrees <- forestry.all |> filter(RETIREDDT != "NA")
+nrow(livetrees)
+```
+
+- **Retired vs. living trees** (`RETIREDDT`)
+
+  - Splits the data into two populations
+  - Only 5,452 trees have a retirement date
+
+## Missing/Invalid Data
+
+- Several columns have \> 100,000 `NA`s *(list them from the NA table)*
+
+- Missingness for the model variables checked as % missing (`CONDITION`, predictors)
+
+- **Invalid values**
+
+  - Negative `DBH` values present
+  - Extreme `DBH` values \> 100 inches
+  - Extreme `TBOX_L` outlier (one record flagged for review)
+
+- **Cleaning decision:** `DBH` restricted to 0 to 100 for plots, [**decide about modeling**]{.underline}.
+
+```{r}
+#| include: false
+dist_vars <- forestry.all |>
+  filter(DBH > 0, DBH < 100) |>
+  select(DBH, MBG_WIDTH, MBG_LENGTH, MAX_MEAN, MAX_CROWN_HEIGHT, TBOX_L) |>
+  pivot_longer(everything(), names_to = "variable", values_to = "value")
+```
+
+## Exploratory Data Analysis (pt 1): Numeric Variables
+
+```{r}
+#| echo: false
+#| warning: false
+#| fig-width: 10
+#| fig-height: 5
+ggplot(dist_vars, aes(value)) +
+  geom_histogram(bins = 40, na.rm = TRUE) +
+  facet_wrap(~variable, scales = "free") +
+  theme_minimal()
+```
+
+## Exploratory Data Analysis (pt 2): Numeric Variables
+
+```{r}
+#| echo: false
+#| warning: false
+#| fig-width: 10
+#| fig-height: 5
+print(
+  ggplot(dist_vars, aes(y = value)) +
+    geom_boxplot(na.rm = TRUE) +
+    facet_wrap(~variable, scales = "free_y") +
+    theme_minimal()
+)
+```
+
+```{r}
+#| echo: false
+plot(1:10)
+```
+
+## Exploratory Data Analysis (pt 1): Relationships and Spatial View
+
+- **Correlation among numeric predictors**
+
+  - Collinearity check on `DBH`, `TBOX_L`, `TBOX_W`, `MBG_WIDTH`, `MAX_CROWN_HEIGHT`
+  - `MBG_WIDTH` is the main concern; no other pair above \~0.6
+
+- **Spatial distribution:** `X` vs. `Y` scatter shows tree locations across the city
+
+## Machine Learning Algorithm #1, KNN .{smaller}
+
+- **Overview:** *K Nearest Neighbors Method*
+- **Assumptions:** *No underlying assumptions, non-parametric*
+  - 10 Fold Cross Validation from K up to 100
+  - Need to tune K by which value of K gives the most accuracy without sacrificing computational cost
+
+## Machine Learning Algorithm #1, KNN
+
+```{r}
+#| label: KNN - 10 Fold Cross Validation using FNN package and plot
+# 10 Fold KNN CV results
+
+# Using the FNN Package we were able to optimize doing 10 fold cross validation
+
+misclass.rate <- readRDS("../data/10foldcv_classrate100.RDS")
+
+plot(c(1:100), misclass.rate, xlab="K", ylab=" Misclassification Rate", pch = "+")
+```  
+
+- **Tuning**
+  - We tested K = 1 through 100, to see if a lower K value may result in a better model. 
+  - We found that K = 70 had the highest classification rate. 
+  - While we use 70 in this exercise, the additional computational cost would most likely not be worth implementing for such small gains.
+
+## Machine Learning Algorithm #2 LDA
+
+- **Overview:** *Linear Discriminant Analysis*
+- **Assumptions:** *Assumes normal distribution, equal covariance*
+
+## Machine Learning Algorithm #2 LDA
+
+```{r}
+#| echo: false
+#| warning: false
+cor_mat <- readRDS("../data/cor_mat.rds")
+short_names <- c("MAX_MEAN", "CROWN_HT", "PERIM", "MBG_LEN", "MBG_WID")
+rownames(cor_mat) <- short_names
+kable(round(cor_mat, 2), col.names = short_names)
+```
+
+- Max Mean and Max Crown Height highly correlated > 0.9
+- PERIM, MBG_Length, and MBG_Width highly correlated > 0.9
+  - In our analysis we pruned these variables for both LDA and QDA
+  - LDA used 11 predictors: DBH, MBG_WIDTH, TBOX_L, TBOX_W, MAX_CROWN_HEIGHT, MIN_CROWN_BASE, DTM_MEAN, SIDEWALK, WIRES, CURB, and OWNERSHIP.
+- Using 10-fold cross-validation, our model achieved an average misclassifcation rate of 29.00%, or a 71.00% accuracy.
+
+## Machine Learning Algorithm #3 QDA
+
+- **Overview:** *Quadratic Discriminant Analysis*
+- **Assumptions:** *Assumes normal distribution, does not assume equal covariance*
+
+## Machine Learning Algorithm #3 QDA
+```{r}
+#| echo: false
+#| warning: false
+kable(round(cor_mat, 2), col.names = short_names)
+```
+
+- Same method used for LDA
+- Max Mean and Max Crown Height highly correlated > 0.9
+- PERIM, MBG_Length, and MBG_Width highly correlated > 0.9
+  - In our analysis we pruned these variables for both LDA and QDA
+- Dropped Curb, and Ownership, two catagorical variables. 
+  
+## Machine Learning Algorithm #3 QDA
+
+- We used a 10 fold CV on QDA, using 11 predictors.
+  - QDA used 9 predictors: DBH, MBG_WIDTH, TBOX_L, TBOX_W, MAX_CROWN_HEIGHT, MIN_CROWN_BASE, DTM_MEAN, SIDEWALK, and WIRES.
+- Using 10-fold cross-validation, our model achieved an average misclassifcation rate of 32.99%, or a 67.01% accuracy.
+
+## Machine Learning Algorithm #4 Random Forest
+
+- **Overview:** *Random Forest*
+- **Assumptions:** *Non-Parametric, makes no assumptions on distribution or covariance*
+
+## Machine Learning Algorithm #4 Random Forest
+  - We used nTrees = 500, which is the default for the randomForest() function. 
+- Using 10-fold cross-validation, our model achieved an average misclassifcation rate of 28.00%, or a 72.00% accuracy.
+
+
+## Results and Findings
+
+- The best performer was Random Forest, at 28%, followed by KNN, LDA, and QDA. 
+  - The best performers, Random Forest, and KNN were both non-parametric models. 
+- LDA and QDA had a 4% difference in accuracy. This may indicate that QDA over fitted.
+
+## Hold-Out
+
+```{r}
+#| echo: false
+#| warning: false
+holdout <- data.frame(
+  Model = c("KNN","LDA","QDA","Random Forest"),
+  HoldoutMissclass = c(0.2896509,0.2952547,0.3701095,0.2839443),
+  CVmissclass = c(0.2862300,0.2899546,0.3298848,0.2799520)
+)
+
+holdout$Difference <- holdout$HoldoutMissclass - holdout$CVmissclass
+
+kable(holdout, digits = 4)
+```
+
+- All models preformed slightly worse on the Holdout Set, with QDA having a near 4% increase.
+  - KNN, LDA, and Random Forest continue to perform well, with Random forest doing the best. 
+  - We can assume that QDA was overfitting given the increase during the Holdout Set. 
+  
+## Pros and Cons of Analysis and Models. 
+
