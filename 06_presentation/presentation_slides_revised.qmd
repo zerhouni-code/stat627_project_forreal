@@ -106,11 +106,6 @@ print(
 )
 ```
 
-```{r}
-#| echo: false
-plot(1:10)
-```
-
 ## Exploratory Data Analysis (pt 1): Relationships and Spatial View
 
 - **Correlation among numeric predictors**
@@ -309,7 +304,7 @@ kable(holdout, digits = 4, row.names = FALSE,
 - QDA rose from 33.4% in CV to 37.2% on the holdout, a sign of overfitting
 - The class-weighted neural network had the worst misclassification but the best balanced accuracy
 
-## Hold-Out: What Balanced Accuracy Shows
+## Hold-Out: What Balanced Accuracy Shows  {.smaller}
 
 - Balanced accuracy averages each class's recall; random guessing across 5 classes gives 20%
 - KNN, LDA, and the unweighted neural network score close to 20%
@@ -317,6 +312,14 @@ kable(holdout, digits = 4, row.names = FALSE,
   - Their low misclassification largely reflects class imbalance
 - The class-weighted neural network (37.5%) gives up overall accuracy to recognize the rarer condition classes
 - The choice of best model depends on the goal: overall accuracy (Random Forest) or identifying trees in poor condition (weighted neural network)
- {.smaller}
-## Pros and Cons of Analysis and Models.
+
+## Pros and Cons of Each Model and Analysis
+
+- Random forest does best at predicting across all classes, however it falls short of a weighted neural network when it comes to balanced accuracy.
+
+- 
+
+<!-- We see that a random forest does best at predicting across all classes, but when it comes to balanced accuracy the weighted neural network performs the best. As a future step it may be worthwhile to consider combining the models. When both a random forest and the weighted neural network agree, we should have high confidence in the class prediction.
+
+If they do not agree, we can use this as an opportunity to predict the other class. In this way we can improve the prediction of rare classes.-->
 
