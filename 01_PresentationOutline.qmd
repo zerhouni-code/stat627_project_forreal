@@ -11,6 +11,7 @@ date: today
 ```{r}
 #| include: false
 library(tidyverse)
+library(knitr)
 forestry.all <- read_csv("./01_EDA/data/Urban_Forestry_Street_Trees.csv",
                          col_select = c(-36, -37, -40))
 n_rows <- nrow(forestry.all)
@@ -118,30 +119,181 @@ plot(1:10)
 
 - **Spatial distribution:** `X` vs. `Y` scatter shows tree locations across the city
 
-## Machine Learning Algorithm #1
+## Machine Learning Algorithm #1, KNN
 
-- **Overview:** *algorithm name + what it does*
-- **Assumptions:**
-- **Why it fits this data:**
-- **Setup / results:**
+- **Overview:** *K Nearest Neighbors Method*
+- **Assumptions:** *No underlying assumptions, non-parametric*
+  - Split the training pool 70/30 with a seed of 8675309. 
+  - Need to tune K by which value of K gives the most accuracy without sacrificing computational cost
+  
+  
+## Machine Learning Algorithm #1, KNN
 
-## Machine Learning Algorithm #2
+```{r}
+#| echo: false
+#| warning: false
+df <- data.frame(
+  K = c(25,40,100,200),
+  Accuracy = c(0.71432,0.7155367,0.7157595,0.7157424)
+)
 
-- **Overview:** *algorithm name + what it does*
-- **Assumptions:**
-- **Why it fits this data:**
-- **Setup / results:**
+kable(df, digits = 4)
 
-## Machine Learning Algorithm #3
+```
 
-- **Overview:** *algorithm name + what it does*
-- **Assumptions:**
-- **Why it fits this data:**
-- **Setup / results:**
+- **Tuning**
+  - We decided to test the models accuracy first with K equaling 25, 40, 100, and 200. We found that there was little change in accuracy, while the computational cost was significantly larger. 
+  
+## Machine Learning Algorithm #1, KNN
+```{r}
+#| echo: false
+#| warning: false
+kable(df, digits = 4)
+```
+  - We decided to go with 25, as larger values of K would only increase accuracy by 1/1000.
 
-## Machine Learning Algorithm #4
 
-- **Overview:** *algorithm name + what it does*
-- **Assumptions:**
-- **Why it fits this data:**
-- **Setup / results:**
+## Machine Learning Algorithm #1, KNN
+
+```{r}
+#| echo: false
+#| warning: false
+Kmax = 25
+class.rate <- readRDS("data/classrate25.RDS")
+plot(c(1:Kmax), class.rate, xlab="K", ylab="Correct classification rate", main = "KNN Tuning")
+```
+
+- **Tuning**
+  - We tested K = 1 through 25, to see if a lower K value may result in a better model. 
+  - We found that K = 25 had the highest classification rate. 
+  
+## Machine Learning Algorithm #1, KNN
+
+```{r}
+results_model <- data.frame(
+  Model = c("KNN"),
+  CVmissclass = c(0.2862300)
+)
+
+kable(results_model, digits = 4)
+```
+- We used a 10-fold CV on KNN with K = 25
+  - Using 10-fold cross-validation, our model achieved an average misclassifcation rate of 28.62%, or a 71.78% accuracy. 
+
+
+## Machine Learning Algorithm #2 LDA
+
+- **Overview:** *Linear Discriminant Analysis*
+- **Assumptions:** *Assumes normal distribution, equal covariance*
+
+## Machine Learning Algorithm #2 LDA
+
+```{r}
+#| echo: false
+#| warning: false
+cor_mat <- readRDS("data/cor_mat.rds")
+short_names <- c("MAX_MEAN", "CROWN_HT", "PERIM", "MBG_LEN", "MBG_WID")
+rownames(cor_mat) <- short_names
+kable(round(cor_mat, 2), col.names = short_names)
+```
+
+- Max Mean and Max Crown Height highly correlated > 0.9
+- PERIM, MBG_Length, and MBG_Width highly correlated > 0.9
+  - In our analysis we pruned these variables for both LDA and QDA
+
+## Machine Learning Algorithm #2 LDA
+
+```{r}
+results_model <- rbind(results_model, data.frame(Model = "LDA", CVmissclass = 0.2899546))
+
+kable(results_model, digits = 4)
+```
+
+- We used a 10 fold CV on LDA, using 11 predictors.
+  - LDA used 11 predictors: DBH, MBG_WIDTH, TBOX_L, TBOX_W, MAX_CROWN_HEIGHT, MIN_CROWN_BASE, DTM_MEAN, SIDEWALK, WIRES, CURB, and OWNERSHIP.
+- Using 10-fold cross-validation, our model achieved an average misclassifcation rate of 29.00%, or a 71.00% accuracy.
+
+## Machine Learning Algorithm #3 QDA
+
+- **Overview:** *Quadratic Discriminant Analysis*
+- **Assumptions:** *Assumes normal distribution, does not assume equal covariance*
+
+## Machine Learning Algorithm #3 QDA
+```{r}
+#| echo: false
+#| warning: false
+kable(round(cor_mat, 2), col.names = short_names)
+```
+
+- Same method used for LDA
+- Max Mean and Max Crown Height highly correlated > 0.9
+- PERIM, MBG_Length, and MBG_Width highly correlated > 0.9
+  - In our analysis we pruned these variables for both LDA and QDA
+- Dropped Curb, and Ownership, two catagorical variables. 
+  
+## Machine Learning Algorithm #3 QDA
+
+```{r}
+#| echo: false
+#| warning: false
+results_model <- rbind(results_model, data.frame(Model = "QDA", CVmissclass = 0.3298848))
+
+kable(results_model, digits = 4)
+```
+
+- We used a 10 fold CV on QDA, using 11 predictors.
+  - QDA used 9 predictors: DBH, MBG_WIDTH, TBOX_L, TBOX_W, MAX_CROWN_HEIGHT, MIN_CROWN_BASE, DTM_MEAN, SIDEWALK, and WIRES.
+- Using 10-fold cross-validation, our model achieved an average misclassifcation rate of 32.99%, or a 67.01% accuracy.
+
+## Machine Learning Algorithm #4 Random Forest
+
+- **Overview:** *Random Forest*
+- **Assumptions:** *Non-Parametric, makes no assumptions on distribution or covariance*
+
+## Machine Learning Algorithm #4 Random Forest
+```{r}
+#| echo: false
+#| warning: false
+results_model <- rbind(results_model, data.frame(Model = "Random Forest", CVmissclass = 0.2799520))
+
+kable(results_model, digits = 4)
+```
+- We used a 10 fold CV on Random Forest, using 11 predictors, same as LDA.
+  - We used nTrees = 500, which is the default for the randomForest() function. 
+- Using 10-fold cross-validation, our model achieved an average misclassifcation rate of 28.00%, or a 72.00% accuracy.
+
+
+## Results and Findings
+
+```{r}
+#| echo: false
+#| warning: false
+kable(results_model, digits = 4)
+```
+
+- The best performer was Random Forest, at 28%, followed by KNN, LDA, and QDA. 
+  - The best performers, Random Forest, and KNN were both non-parametric models. 
+- LDA and QDA had a 4% difference in accuracy. This may indicate that QDA over fitted.
+
+## Hold-Out
+
+```{r}
+#| echo: false
+#| warning: false
+holdout <- data.frame(
+  Model = c("KNN","LDA","QDA","Random Forest"),
+  HoldoutMissclass = c(0.2896509,0.2952547,0.3701095,0.2839443),
+  CVmissclass = c(0.2862300,0.2899546,0.3298848,0.2799520)
+)
+
+holdout$Difference <- holdout$HoldoutMissclass - holdout$CVmissclass
+
+kable(holdout, digits = 4)
+```
+
+- All models preformed slightly worse on the Holdout Set, with QDA having a near 4% increase.
+  - KNN, LDA, and Random Forest continue to perform well, with Random forest doing the best. 
+  - We can assume that QDA was overfitting given the increase during the Holdout Set. 
+  
+## Pros and Cons of Analysis and Models. 
+

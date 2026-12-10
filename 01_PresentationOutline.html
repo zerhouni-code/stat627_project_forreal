@@ -10,7 +10,7 @@
   <meta name="generator" content="quarto-1.10.19">
 
   <meta name="author" content="Tyler Kolmansberger, Zak Zerhouni, Andrew Hwang">
-  <meta name="dcterms.date" content="2026-12-03">
+  <meta name="dcterms.date" content="2026-12-04">
   <title>Statistical Machine Learning: DC Urban Forestry</title>
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -145,7 +145,7 @@ Tyler Kolmansberger, Zak Zerhouni, Andrew Hwang
 </div>
 </div>
 
-  <p class="date">2026-12-03</p>
+  <p class="date">2026-12-04</p>
 </section>
 <section id="dataset-background-data-source" class="slide level2">
 <h2>Dataset Background: Data Source</h2>
@@ -242,41 +242,489 @@ Tyler Kolmansberger, Zak Zerhouni, Andrew Hwang
 <li><p><strong>Spatial distribution:</strong> <code>X</code> vs.&nbsp;<code>Y</code> scatter shows tree locations across the city</p></li>
 </ul>
 </section>
-<section id="machine-learning-algorithm-1" class="slide level2">
-<h2>Machine Learning Algorithm #1</h2>
+<section id="machine-learning-algorithm-1-knn" class="slide level2">
+<h2>Machine Learning Algorithm #1, KNN</h2>
 <ul>
-<li><strong>Overview:</strong> <em>algorithm name + what it does</em></li>
-<li><strong>Assumptions:</strong></li>
-<li><strong>Why it fits this data:</strong></li>
-<li><strong>Setup / results:</strong></li>
+<li><strong>Overview:</strong> <em>K Nearest Neighbors Method</em></li>
+<li><strong>Assumptions:</strong> <em>No underlying assumptions, non-parametric</em>
+<ul>
+<li>Split the training pool 70/30 with a seed of 8675309.</li>
+<li>Need to tune K by which value of K gives the most accuracy without sacrificing computational cost</li>
+</ul></li>
 </ul>
 </section>
-<section id="machine-learning-algorithm-2" class="slide level2">
-<h2>Machine Learning Algorithm #2</h2>
+<section id="machine-learning-algorithm-1-knn-1" class="slide level2">
+<h2>Machine Learning Algorithm #1, KNN</h2>
+<div class="cell">
+<div class="cell-output-display">
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th style="text-align: right;">K</th>
+<th style="text-align: right;">Accuracy</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: right;">25</td>
+<td style="text-align: right;">0.7143</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">40</td>
+<td style="text-align: right;">0.7155</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">100</td>
+<td style="text-align: right;">0.7158</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">200</td>
+<td style="text-align: right;">0.7157</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
 <ul>
-<li><strong>Overview:</strong> <em>algorithm name + what it does</em></li>
-<li><strong>Assumptions:</strong></li>
-<li><strong>Why it fits this data:</strong></li>
-<li><strong>Setup / results:</strong></li>
+<li><strong>Tuning</strong>
+<ul>
+<li>We decided to test the models accuracy first with K equaling 25, 40, 100, and 200. We found that there was little change in accuracy, while the computational cost was significantly larger.</li>
+</ul></li>
 </ul>
 </section>
-<section id="machine-learning-algorithm-3" class="slide level2">
-<h2>Machine Learning Algorithm #3</h2>
+<section id="machine-learning-algorithm-1-knn-2" class="slide level2">
+<h2>Machine Learning Algorithm #1, KNN</h2>
+<div class="cell">
+<div class="cell-output-display">
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th style="text-align: right;">K</th>
+<th style="text-align: right;">Accuracy</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: right;">25</td>
+<td style="text-align: right;">0.7143</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">40</td>
+<td style="text-align: right;">0.7155</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">100</td>
+<td style="text-align: right;">0.7158</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">200</td>
+<td style="text-align: right;">0.7157</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
 <ul>
-<li><strong>Overview:</strong> <em>algorithm name + what it does</em></li>
-<li><strong>Assumptions:</strong></li>
-<li><strong>Why it fits this data:</strong></li>
-<li><strong>Setup / results:</strong></li>
+<li>We decided to go with 25, as larger values of K would only increase accuracy by 1/1000.</li>
 </ul>
 </section>
-<section id="machine-learning-algorithm-4" class="slide level2">
-<h2>Machine Learning Algorithm #4</h2>
+<section id="machine-learning-algorithm-1-knn-3" class="slide level2">
+<h2>Machine Learning Algorithm #1, KNN</h2>
+
+<img data-src="01_PresentationOutline_files/figure-revealjs/unnamed-chunk-9-1.png" width="960" class="r-stretch"><ul>
+<li><strong>Tuning</strong>
 <ul>
-<li><strong>Overview:</strong> <em>algorithm name + what it does</em></li>
-<li><strong>Assumptions:</strong></li>
-<li><strong>Why it fits this data:</strong></li>
-<li><strong>Setup / results:</strong></li>
+<li>We tested K = 1 through 25, to see if a lower K value may result in a better model.</li>
+<li>We found that K = 25 had the highest classification rate.</li>
+</ul></li>
 </ul>
+</section>
+<section id="machine-learning-algorithm-1-knn-4" class="slide level2">
+<h2>Machine Learning Algorithm #1, KNN</h2>
+<div class="cell">
+<div class="cell-output-display">
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th style="text-align: left;">Model</th>
+<th style="text-align: right;">CVmissclass</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">KNN</td>
+<td style="text-align: right;">0.2862</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<ul>
+<li>We used a 10-fold CV on KNN with K = 25
+<ul>
+<li>Using 10-fold cross-validation, our model achieved an average misclassifcation rate of 28.62%, or a 71.78% accuracy.</li>
+</ul></li>
+</ul>
+</section>
+<section id="machine-learning-algorithm-2-lda" class="slide level2">
+<h2>Machine Learning Algorithm #2 LDA</h2>
+<ul>
+<li><strong>Overview:</strong> <em>Linear Discriminant Analysis</em></li>
+<li><strong>Assumptions:</strong> <em>Assumes normal distribution, equal covariance</em></li>
+</ul>
+</section>
+<section id="machine-learning-algorithm-2-lda-1" class="slide level2">
+<h2>Machine Learning Algorithm #2 LDA</h2>
+<div class="cell">
+<div class="cell-output-display">
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th style="text-align: left;"></th>
+<th style="text-align: right;">MAX_MEAN</th>
+<th style="text-align: right;">CROWN_HT</th>
+<th style="text-align: right;">PERIM</th>
+<th style="text-align: right;">MBG_LEN</th>
+<th style="text-align: right;">MBG_WID</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">MAX_MEAN</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">0.92</td>
+<td style="text-align: right;">0.53</td>
+<td style="text-align: right;">0.58</td>
+<td style="text-align: right;">0.56</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">CROWN_HT</td>
+<td style="text-align: right;">0.92</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">0.58</td>
+<td style="text-align: right;">0.61</td>
+<td style="text-align: right;">0.60</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">PERIM</td>
+<td style="text-align: right;">0.53</td>
+<td style="text-align: right;">0.58</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">0.97</td>
+<td style="text-align: right;">0.96</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">MBG_LEN</td>
+<td style="text-align: right;">0.58</td>
+<td style="text-align: right;">0.61</td>
+<td style="text-align: right;">0.97</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">0.92</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">MBG_WID</td>
+<td style="text-align: right;">0.56</td>
+<td style="text-align: right;">0.60</td>
+<td style="text-align: right;">0.96</td>
+<td style="text-align: right;">0.92</td>
+<td style="text-align: right;">1.00</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<ul>
+<li>Max Mean and Max Crown Height highly correlated &gt; 0.9</li>
+<li>PERIM, MBG_Length, and MBG_Width highly correlated &gt; 0.9
+<ul>
+<li>In our analysis we pruned these variables for both LDA and QDA</li>
+</ul></li>
+</ul>
+</section>
+<section id="machine-learning-algorithm-2-lda-2" class="slide level2">
+<h2>Machine Learning Algorithm #2 LDA</h2>
+<div class="cell">
+<div class="cell-output-display">
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th style="text-align: left;">Model</th>
+<th style="text-align: right;">CVmissclass</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">KNN</td>
+<td style="text-align: right;">0.2862</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">LDA</td>
+<td style="text-align: right;">0.2900</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<ul>
+<li>We used a 10 fold CV on LDA, using 11 predictors.
+<ul>
+<li>LDA used 11 predictors: DBH, MBG_WIDTH, TBOX_L, TBOX_W, MAX_CROWN_HEIGHT, MIN_CROWN_BASE, DTM_MEAN, SIDEWALK, WIRES, CURB, and OWNERSHIP.</li>
+</ul></li>
+<li>Using 10-fold cross-validation, our model achieved an average misclassifcation rate of 29.00%, or a 71.00% accuracy.</li>
+</ul>
+</section>
+<section id="machine-learning-algorithm-3-qda" class="slide level2">
+<h2>Machine Learning Algorithm #3 QDA</h2>
+<ul>
+<li><strong>Overview:</strong> <em>Quadratic Discriminant Analysis</em></li>
+<li><strong>Assumptions:</strong> <em>Assumes normal distribution, does not assume equal covariance</em></li>
+</ul>
+</section>
+<section id="machine-learning-algorithm-3-qda-1" class="slide level2">
+<h2>Machine Learning Algorithm #3 QDA</h2>
+<div class="cell">
+<div class="cell-output-display">
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th style="text-align: left;"></th>
+<th style="text-align: right;">MAX_MEAN</th>
+<th style="text-align: right;">CROWN_HT</th>
+<th style="text-align: right;">PERIM</th>
+<th style="text-align: right;">MBG_LEN</th>
+<th style="text-align: right;">MBG_WID</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">MAX_MEAN</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">0.92</td>
+<td style="text-align: right;">0.53</td>
+<td style="text-align: right;">0.58</td>
+<td style="text-align: right;">0.56</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">CROWN_HT</td>
+<td style="text-align: right;">0.92</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">0.58</td>
+<td style="text-align: right;">0.61</td>
+<td style="text-align: right;">0.60</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">PERIM</td>
+<td style="text-align: right;">0.53</td>
+<td style="text-align: right;">0.58</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">0.97</td>
+<td style="text-align: right;">0.96</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">MBG_LEN</td>
+<td style="text-align: right;">0.58</td>
+<td style="text-align: right;">0.61</td>
+<td style="text-align: right;">0.97</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">0.92</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">MBG_WID</td>
+<td style="text-align: right;">0.56</td>
+<td style="text-align: right;">0.60</td>
+<td style="text-align: right;">0.96</td>
+<td style="text-align: right;">0.92</td>
+<td style="text-align: right;">1.00</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<ul>
+<li>Same method used for LDA</li>
+<li>Max Mean and Max Crown Height highly correlated &gt; 0.9</li>
+<li>PERIM, MBG_Length, and MBG_Width highly correlated &gt; 0.9
+<ul>
+<li>In our analysis we pruned these variables for both LDA and QDA</li>
+</ul></li>
+<li>Dropped Curb, and Ownership, two catagorical variables.</li>
+</ul>
+</section>
+<section id="machine-learning-algorithm-3-qda-2" class="slide level2">
+<h2>Machine Learning Algorithm #3 QDA</h2>
+<div class="cell">
+<div class="cell-output-display">
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th style="text-align: left;">Model</th>
+<th style="text-align: right;">CVmissclass</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">KNN</td>
+<td style="text-align: right;">0.2862</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">LDA</td>
+<td style="text-align: right;">0.2900</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">QDA</td>
+<td style="text-align: right;">0.3299</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<ul>
+<li>We used a 10 fold CV on QDA, using 11 predictors.
+<ul>
+<li>QDA used 9 predictors: DBH, MBG_WIDTH, TBOX_L, TBOX_W, MAX_CROWN_HEIGHT, MIN_CROWN_BASE, DTM_MEAN, SIDEWALK, and WIRES.</li>
+</ul></li>
+<li>Using 10-fold cross-validation, our model achieved an average misclassifcation rate of 32.99%, or a 67.01% accuracy.</li>
+</ul>
+</section>
+<section id="machine-learning-algorithm-4-random-forest" class="slide level2">
+<h2>Machine Learning Algorithm #4 Random Forest</h2>
+<ul>
+<li><strong>Overview:</strong> <em>Random Forest</em></li>
+<li><strong>Assumptions:</strong> <em>Non-Parametric, makes no assumptions on distribution or covariance</em></li>
+</ul>
+</section>
+<section id="machine-learning-algorithm-4-random-forest-1" class="slide level2">
+<h2>Machine Learning Algorithm #4 Random Forest</h2>
+<div class="cell">
+<div class="cell-output-display">
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th style="text-align: left;">Model</th>
+<th style="text-align: right;">CVmissclass</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">KNN</td>
+<td style="text-align: right;">0.2862</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">LDA</td>
+<td style="text-align: right;">0.2900</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">QDA</td>
+<td style="text-align: right;">0.3299</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Random Forest</td>
+<td style="text-align: right;">0.2800</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<ul>
+<li>We used a 10 fold CV on Random Forest, using 11 predictors, same as LDA.
+<ul>
+<li>We used nTrees = 500, which is the default for the randomForest() function.</li>
+</ul></li>
+<li>Using 10-fold cross-validation, our model achieved an average misclassifcation rate of 28.00%, or a 72.00% accuracy.</li>
+</ul>
+</section>
+<section id="results-and-findings" class="slide level2">
+<h2>Results and Findings</h2>
+<div class="cell">
+<div class="cell-output-display">
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th style="text-align: left;">Model</th>
+<th style="text-align: right;">CVmissclass</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">KNN</td>
+<td style="text-align: right;">0.2862</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">LDA</td>
+<td style="text-align: right;">0.2900</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">QDA</td>
+<td style="text-align: right;">0.3299</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Random Forest</td>
+<td style="text-align: right;">0.2800</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<ul>
+<li>The best performer was Random Forest, at 28%, followed by KNN, LDA, and QDA.
+<ul>
+<li>The best performers, Random Forest, and KNN were both non-parametric models.</li>
+</ul></li>
+<li>LDA and QDA had a 4% difference in accuracy. This may indicate that QDA over fitted.</li>
+</ul>
+</section>
+<section id="hold-out" class="slide level2">
+<h2>Hold-Out</h2>
+<div class="cell">
+<div class="cell-output-display">
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th style="text-align: left;">Model</th>
+<th style="text-align: right;">HoldoutMissclass</th>
+<th style="text-align: right;">CVmissclass</th>
+<th style="text-align: right;">Difference</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">KNN</td>
+<td style="text-align: right;">0.2897</td>
+<td style="text-align: right;">0.2862</td>
+<td style="text-align: right;">0.0034</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">LDA</td>
+<td style="text-align: right;">0.2953</td>
+<td style="text-align: right;">0.2900</td>
+<td style="text-align: right;">0.0053</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">QDA</td>
+<td style="text-align: right;">0.3701</td>
+<td style="text-align: right;">0.3299</td>
+<td style="text-align: right;">0.0402</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Random Forest</td>
+<td style="text-align: right;">0.2839</td>
+<td style="text-align: right;">0.2800</td>
+<td style="text-align: right;">0.0040</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<ul>
+<li>All models preformed slightly worse on the Holdout Set, with QDA having a near 4% increase.
+<ul>
+<li>KNN, LDA, and Random Forest continue to perform well, with Random forest doing the best.</li>
+<li>We can assume that QDA was overfitting given the increase during the Holdout Set.</li>
+</ul></li>
+</ul>
+</section>
+<section id="pros-and-cons-of-analysis-and-models." class="slide level2">
+<h2>Pros and Cons of Analysis and Models.</h2>
 
 </section>
     </div>
