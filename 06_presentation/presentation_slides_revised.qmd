@@ -106,7 +106,56 @@ print(
 )
 ```
 
-## Exploratory Data Analysis (pt 1): Relationships and Spatial View
+## Exploratory Data Analysis (pt 1): Relationships and Spatial View 
+
+```{r}
+#| echo: False
+shutup <- function(x){
+  invisible(suppressMessages(x))
+}
+
+shutup(lapply(c("tidyverse", "class", "MASS", "mice", "tree", "randomForest", "nnet"), library, character.only=TRUE))
+
+imputed_forestry <- readRDS("../data/imputed_forestry.rds")
+
+forimp <- imputed_forestry
+
+forimp$Y <- as_factor(x = forimp$CONDITION) |> fct_relevel("Dead","Poor","Fair", "Good", "Excellent")
+
+forimp$genusfactor <- as.factor(forimp$GENUS_NAME)
+
+holdout.ratio <- 8/10
+
+holdout.size <- holdout.ratio * nrow(forimp)
+set.seed(8675309)
+holdout.index <- sample(1:nrow(forimp), holdout.size)
+
+holdout.data <- forimp[-holdout.index,]
+forimp <- forimp[holdout.index,]
+```
+
+
+- Across the entire data set Tree Condition proportions
+
+```{r}
+counts <- table(forimp$Y)
+
+prop.tables.condition <- prop.table(counts) * 100
+prop.tables.condition |> knitr::kable(col.names = c("Cond.", "Percentage"))
+```
+
+## Exploratory Data Analysis (pt 2): Relationships and Spatial View
+
+- Across the holdout data set Tree Condition proportions
+
+```{r}
+counts <- table(holdout.data$Y)
+
+holdout.prop.tables.condition <- prop.table(counts) * 100
+holdout.prop.tables.condition |> knitr::kable(col.names = c("Cond.", "Percentage"))
+```
+
+## Exploratory Data Analysis (pt 3): Relationships and Spatial View
 
 - **Correlation among numeric predictors**
 
@@ -150,12 +199,10 @@ abline(v = which.min(knn.rate), lty = 2)
 - Error flattens after K ≈ 25; the minimum is at K = 70 (`r round(100 * min(knn.rate), 2)`%)
 - Going from K = 25 to K = 70 improves misclassification by less than 0.2%
 
-## Machine Learning Algorithm #2 LDA
+## Machine Learning Algorithm #2 LDA {.smaller}
 
 - **Overview:** *Linear Discriminant Analysis*
 - **Assumptions:** *Assumes normal distribution, equal covariance*
-
-## Machine Learning Algorithm #2 LDA {.smaller}
 
 ```{r}
 #| echo: false
@@ -184,12 +231,10 @@ kable(lda_grid, digits = 4, col.names = c("Prior", "Method", "CV Misclass"))
 - Equal priors performed much worse, since they push predictions toward the rare classes
 - 11 predictors: DBH, MBG_WIDTH, TBOX_L, TBOX_W, MAX_CROWN_HEIGHT, MIN_CROWN_BASE, DTM_MEAN, SIDEWALK, WIRES, CURB, and OWNERSHIP
 
-## Machine Learning Algorithm #3 QDA
+## Machine Learning Algorithm #3 QDA {.smaller}
 
 - **Overview:** *Quadratic Discriminant Analysis*
 - **Assumptions:** *Assumes normal distribution, does not assume equal covariance*
-
-## Machine Learning Algorithm #3 QDA
 
 ```{r}
 #| echo: false
@@ -267,9 +312,8 @@ kable(nn_grid, digits = 4, row.names = FALSE,
 - Tuned hidden layer size and weight decay with 3-fold CV on a 20% stratified sample, for speed
 - Scored by balanced accuracy, since the model is class-weighted
 - Best: size = 3, decay = 0.01
-- *(interpretation to add)*
 
-## Results and Findings: Cross-Validation
+## Preliminary Results and Findings: Cross-Validation
 
 ```{r}
 #| echo: false
@@ -304,7 +348,7 @@ kable(holdout, digits = 4, row.names = FALSE,
 - QDA rose from 33.4% in CV to 37.2% on the holdout, a sign of overfitting
 - The class-weighted neural network had the worst misclassification but the best balanced accuracy
 
-## Hold-Out: What Balanced Accuracy Shows  {.smaller}
+## Hold-Out Analysis: Pro and Cons of Each Model {.smaller}
 
 - Balanced accuracy averages each class's recall; random guessing across 5 classes gives 20%
 - KNN, LDA, and the unweighted neural network score close to 20%
@@ -313,11 +357,13 @@ kable(holdout, digits = 4, row.names = FALSE,
 - The class-weighted neural network (37.5%) gives up overall accuracy to recognize the rarer condition classes
 - The choice of best model depends on the goal: overall accuracy (Random Forest) or identifying trees in poor condition (weighted neural network)
 
-## Pros and Cons of Each Model and Analysis
+## Future Steps
 
 - Random forest does best at predicting across all classes, however it falls short of a weighted neural network when it comes to balanced accuracy.
 
-- 
+- Consider combining the models: when random forest and weighted neural network agree, always pick that value. 
+
+- Implement a new decision point or separate modeling when there is a disagreement.
 
 <!-- We see that a random forest does best at predicting across all classes, but when it comes to balanced accuracy the weighted neural network performs the best. As a future step it may be worthwhile to consider combining the models. When both a random forest and the weighted neural network agree, we should have high confidence in the class prediction.
 
