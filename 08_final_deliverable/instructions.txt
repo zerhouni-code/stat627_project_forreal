@@ -1,0 +1,5 @@
+Please run softwarecode_zerhouni.qmd if you have at least 7 cores available. You run it from within the quartodocuments folder of the unzipped directory.
+
+If you have 7 cores that can be dedicated to running a model then softwarecode_zerhouni_fast.qmd will run faster using the future package.
+
+You can use softwarecode_zerhouni_slow.qmd which has set the number of cores used on the longest computation and the code for parallel computations to 1. 

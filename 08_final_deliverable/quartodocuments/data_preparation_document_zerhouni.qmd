@@ -1,0 +1,100 @@
+---
+title: "Forestry Data Preparation"
+author: "Zak Zerhouni, Andrew Hwang, Tyler Kolmansberger"
+format: pdf
+execute: 
+  eval: FALSE
+---
+
+# Data Preparation
+
+To prepare the DC Urban Forestry data the csv file is retrieved from:
+
+https://opendata.dc.gov/datasets/DCGIS::urban-forestry-street-trees/about
+
+Or the provided csv can be used. 
+
+Load this csv file and drop columns 36, 37, and 40. We need two packages to prepare the data, `tidyverse` and `mice`.
+
+```{r}
+library(tidyverse)
+library(mice)
+
+forestry.all <- read_csv("../data/Urban_Forestry_Street_Trees.csv",
+                         col_select = c(-36, -37, -40))
+```
+
+There are three erroneous rows that needed to be removed. These rows are 109328,206288, and 160226. Please note that if the data is downloaded from the DC Open Data website the row 109328 of erroneous data should already be removed. If using the provided csv, remove all three rows.
+
+We must also replace negative values from `MIN_CROWN_BASE` as these values are not logical. This is most likely an artifact from lidar data that was used to estimate these values.
+
+The function below can be used to do this step on the attached data.
+
+```{r}
+cleantheforest <- function(data) {
+  data <- data[c(-109328,-206288,-160226),]
+  data |> 
+    mutate(MIN_CROWN_BASE = ifelse(MIN_CROWN_BASE < 0,0,MIN_CROWN_BASE)) -> 
+    data
+  return(data)
+}
+```
+
+We run the function to get a filtered data set.
+
+```{r}
+cleantheforest(forestry.all) -> cleaned.forest
+```
+
+And then we scale the data to prepare it for multiple imputation with chained equations (MICE).
+
+```{r}
+clean.scaled <- cleaned.forest |>
+  mutate(across(where(is.numeric), ~ as.numeric(scale(.x))))
+```
+
+We can then run `mice()` on the scaled data, and the `printFlag` argument can be set to false to reduce the amount of output while it runs. MICE can take a long time to run so be prepared.
+
+```{r}
+imp <- mice(clean.scaled,printFlag = F)
+```
+
+The imputated data must then be completed for use.
+
+```{r}
+imputed.forest <- complete(imp)
+```
+
+Some values will not be able to be imputed and must be dropped.
+
+```{r}
+imputed.forest |> summarise(across(everything(), ~ sum(is.na(.x)))) |>
+  pivot_longer(everything(), names_to = "column", values_to = "n_na") |>
+  dplyr::filter(n_na > 0)
+```
+
+The columns that have no condition after our imputationcan't provide us with any training data to classify on and must be removed.
+
+```{r}
+
+forest.ready <- imputed.forest |>
+  dplyr::select(CONDITION, DBH, MBG_WIDTH, MBG_LENGTH, 
+                TBOX_L, TBOX_W, MAX_CROWN_HEIGHT, MAX_MEAN,
+                MIN_CROWN_BASE, DTM_MEAN, PERIM,
+                GENUS_NAME, SIDEWALK, WIRES, CURB, OWNERSHIP) |> 
+  drop_na() |>
+  mutate(SIDEWALK = fct_lump_min(SIDEWALK, 
+                                 min = 1000, other_level = "Other")) |> 
+  mutate(WIRES = fct_lump_min(WIRES, min = 1000, other_level = "Other")) |> 
+  mutate(CURB = fct_lump_min(CURB, min = 1000, other_level = "Other")) |> 
+  mutate(OWNERSHIP = fct_lump_min(OWNERSHIP, 
+                                  min = 1000, other_level = "Other")) |> 
+  mutate(across(where(is.factor) & !CONDITION, ~ fct_lump_min(.x, min = 1000)))
+```
+
+Finally we save the data as an RDS file to avoid having to run the imputation again.
+
+```{r}
+saveRDS(forest.ready, "../data/imputed_forestry_datapreparation.rds")
+```
+

@@ -1,0 +1,849 @@
+---
+title: "Forestry Software Code"
+author: "Zak Zerhouni, Andrew Hwang, Tyler Kolmansberger"
+format: pdf
+---
+
+# Setup
+## Data Source
+
+Our data is retrieved from 
+
+https://opendata.dc.gov/datasets/DCGIS::urban-forestry-street-trees/about
+
+## Loading required packages
+
+```{r, cache=TRUE}
+#| label: load-library-chunk
+#| output: FALSE
+#| warning: FALSE
+#| echo: TRUE
+
+shutup <- function(x){
+  invisible(suppressMessages(x))
+}
+
+shutup(lapply(c("tidyverse", "future", "class", "MASS", "mice", "dplyr"), library, character.only=TRUE))
+```
+
+## Loading the data into the R environment
+
+```{r, cache=TRUE}
+#| echo: TRUE
+#| label: read-forestry-csv-chunk
+forestry.all <- suppressMessages(invisible(read_csv(file = "../data/Urban_Forestry_Street_Trees.csv", col_select = c(-36,-37,-40)))) 
+# We remove columns that are mostly empty here when initially loading the data.
+```
+
+## Dictionary
+
+```{r, cache=TRUE}
+#| echo: TRUE
+#| label: load-dictionary-csv-chunk
+dictionary <- shutup(read_csv("../data/forest_dictionary.csv"))
+# A key for the definitions of variables is provided in this dictionary.
+```
+
+
+
+# EDA
+
+## Custom Functions 
+
+```{r}
+#| label: plothist-function
+#| #| echo: TRUE
+plothist <- function(variable.string,dataframe,xAxisLabel, title=NULL) {
+  var.sd <- sd(dataframe[,variable.string][[1]], na.rm=TRUE)
+  var.filtered <- dataframe |> dplyr::select(all_of(variable.string)) |> dplyr::filter(.data[[variable.string]] < 3*var.sd) |> dplyr::pull(.data[[variable.string]])
+  return(hist(var.filtered, xlab = xAxisLabel, main = title))
+}
+```
+
+
+## Column Name Partition
+
+```{r}
+#| label: list-numeric-variables
+#| echo: true
+#| output: true
+# numeric columns
+numeric.variables <- forestry.all |> dplyr::select_if(is.numeric) |> colnames()
+numeric.variables
+```
+
+```{r}
+#| label: list-nonnumeric-variables
+#| echo: true
+#| output: true
+# non-numeric columns
+nonnumeric.variables <- forestry.all |> dplyr::select(where(~ !is.numeric(.))) |> colnames()
+nonnumeric.variables
+```
+
+```{r}
+#| label: store-numeric-variables
+forestry.all |> dplyr::select_if(is.numeric) -> forestry.numeric
+```
+
+```{r}
+numeric.subset <- numeric.variables[4:(length(numeric.variables)-1)]
+numeric.subset
+```
+
+## Numeric Variables
+
+```{r}
+# There is an extreme value that does not make sense
+# After contacting DC's open data provider, they stated that they corrected the
+# value in the online database.
+max(forestry.all$TBOX_L, na.rm = TRUE)
+match(max(forestry.all$TBOX_L, na.rm=TRUE),forestry.all$TBOX_L)
+forestry.all[109328,]
+```
+
+```{r}
+#| label: tbox_l-tbox_w-histograms
+#| include: true
+#| output: true
+#| echo: true
+par(mfrow=c(1,2))
+# TBOX_W Histogram
+tboxw.sd <- sd(forestry.all[,"TBOX_W"][[1]],na.rm=TRUE)
+
+tboxw.filtered <- forestry.all |> dplyr::select(TBOX_W) |> dplyr::filter(TBOX_W < 3*tboxw.sd) |> dplyr::pull(TBOX_W)
+hist(tboxw.filtered, xlab = "Tree Box Width")
+# TBOX_L Histogram
+# The point 109328 is actually an erroneous value for a tree box on the order of 10^9
+tboxl.sd <- sd(forestry.all[,"TBOX_L"][[1]][-109328],na.rm=TRUE)
+tboxl.filtered <- forestry.all |> dplyr::select(TBOX_L) |> dplyr::filter(TBOX_L < 3*tboxl.sd) |> dplyr::pull(TBOX_L)
+hist(tboxl.filtered, xlab = "Tree Box Length")
+```
+
+```{r}
+# We have a negative value for diameter at breast height
+min(forestry.all$DBH, na.rm=TRUE)
+match(min(forestry.all$DBH, na.rm=TRUE), forestry.all$DBH)
+```
+
+### DBH
+
+DBH
+
+Diameter at breast height (This tree girth is commonly measured at 4.5 feet from the soil surface.)
+
+```{r}
+#| label: dbh-hist
+#| output: true
+#| echo: true
+# DBH Histogram
+dbh.sd <- sd(forestry.all[,"DBH"][[1]],na.rm=TRUE)
+dbh.filtered <- forestry.all |> dplyr::select(DBH) |> dplyr::filter(DBH < 3*dbh.sd & DBH >= 0) |> dplyr::pull(DBH)
+hist(dbh.filtered, xlab = "Diameter at Breast Height")
+```
+
+### MBG_W and MBG_L
+
+MBG_WIDTH
+
+The horizontal measurement of a tree's foliage and branches, usually defined as the average distance between the outermost driplines on opposite sides of the tree. It serves as a key indicator of tree vigor, competitive capacity, and canopy closure in forestry and ecological studies. Measurements are in feet and were derived from 2020 lidar data.
+
+MBG_LENGTH
+
+The vertical measurement of a tree from the top (highest live foliage) down to the base of the live crown, typically defined as the lowest, non-epicormic, live branch. It represents the active, photosynthetic portion of the tree, indicating its health, vigor, and capacity for growth. Measurements are in feet and were derived from 2020 lidar data.
+
+```{r}
+#| label: mbg_w-mbg_l-histograms
+#| include: true
+#| output: true
+#| echo: true
+par(mfrow=c(1,2))
+# MBG_WIDTH Histogram
+mbgw.sd <- sd(forestry.all[,"MBG_WIDTH"][[1]],na.rm=TRUE)
+mbgw.filtered <- forestry.all |> dplyr::select(MBG_WIDTH) |> dplyr::filter(MBG_WIDTH < 3*mbgw.sd) |> dplyr::pull(MBG_WIDTH)
+hist(mbgw.filtered, xlab = "Horiz Branch & Foliage Growth (MBG W)")
+# MBG_LENGTH Histogram
+mbgl.sd <- sd(forestry.all[,"MBG_LENGTH"][[1]],na.rm=TRUE)
+mbgl.filtered <- forestry.all |> dplyr::select(MBG_LENGTH) |> dplyr::filter(MBG_LENGTH < 3*mbgl.sd) |> dplyr::pull(MBG_LENGTH)
+hist(mbgl.filtered, xlab = "Vert Dist Min Live branch to Apex (MBG L)")
+```
+
+### Max Crown Height
+
+MAX_CROWN_HEIGHT
+
+The vertical distance from the base of the lowest live, sustainable branch to the absolute highest point (apex) of a tree. It represents the total vertical extent of the photosynthetic canopy, excluding dead lower branches, and serves as an indicator of tree vigor, health, and age. Measurements are in feet and were derived from 2020 lidar data.
+
+```{r}
+#| output: true
+#| echo: true
+# There is a negative value in the MAX_CROWN_HEIGHT
+min(forestry.all$MAX_CROWN_HEIGHT, na.rm=TRUE)
+match(min(forestry.all$MAX_CROWN_HEIGHT, na.rm=TRUE), forestry.all$MAX_CROWN_HEIGHT)
+```
+
+
+```{r}
+#| label: max-crown-hist
+#| output: true
+#| echo: true
+# DBH Histogram
+maxcrown.sd <- sd(forestry.all[,"MAX_CROWN_HEIGHT"][[1]],na.rm=TRUE)
+maxcrown.filtered <- forestry.all |> dplyr::select(MAX_CROWN_HEIGHT) |> dplyr::filter(MAX_CROWN_HEIGHT < 3*maxcrown.sd & MAX_CROWN_HEIGHT > 0) |> dplyr::pull(MAX_CROWN_HEIGHT)
+hist(maxcrown.filtered, xlab = "Max Crown Height", main = "Histogram of MAX_CROWN_HEIGHT")
+```
+
+### Max Mean
+
+"MAX_MEAN"
+
+The average vertical distance from the base of the live crown (lowest live branches) to the top of the tree, representing the average vertical extent of the foliage across a sample. It indicates tree vigor, shading capability, and competition for light, with larger crowns often signifying better health. Measurements are in feet and were derived from 2020 lidar data.
+
+```{r}
+#| output: true
+#| echo: true
+# There is a negative value in the MAX_MEAN variable
+min(forestry.all$MAX_MEAN, na.rm=TRUE)
+match(min(forestry.all$MAX_MEAN, na.rm=TRUE), forestry.all$MAX_MEAN)
+```
+
+```{r}
+#| label: max-mean-hist
+#| output: true
+#| echo: true
+# Max Mean Histogram
+maxmean.sd <- sd(forestry.all[,"MAX_MEAN"][[1]],na.rm=TRUE)
+maxmean.filtered <- forestry.all |> dplyr::select(MAX_MEAN) |> dplyr::filter(MAX_MEAN < 3*maxmean.sd & MAX_MEAN > 0) |> dplyr::pull(MAX_MEAN)
+hist(maxmean.filtered, xlab = "Max Crown Height")
+```
+
+
+
+### Min Crown Base
+
+MIN_CROWN_BASE
+
+The vertical distance from the ground to the lowest continuous, living branch or foliage whorl on the main stem. It signifies the starting point of the tree's productive canopy, excluding epicormic sprouts and lower, dying branches. Measurements are in feet and were derived from 2020 lidar data.
+
+```{r}
+#| label: min-crown-base-hist
+#| output: true
+#| echo: true
+# MIN_CROWN_BASE Histogram
+plothist("MIN_CROWN_BASE",forestry.all,xAxisLabel = "Vert Dist from Ground to Live Main Stem", title="Histogram of MIN_CROWN_BASE")
+```
+
+
+### DTM Mean
+
+DTM_MEAN
+
+Refers to the specific point where the base of a tree’s trunk (the root collar) meets the surrounding ground surface. This measurement serves as the baseline for determining total tree height, typically measured from the ground up to the highest living branch. Measurements are in feet and were derived from 2020 lidar data.
+
+```{r}
+#| label: dtm-mean-hist
+#| output: true
+#| echo: true
+# MIN_CROWN_BASE Histogram
+plothist("DTM_MEAN",forestry.all,xAxisLabel = "Root Collar Meets Ground Surface", title="Histogram of DTM Mean")
+```
+
+### PERIM
+
+PERIM
+
+The outermost boundary of a tree's branches and foliage projected onto the ground. It represents the total horizontal width or extent of the canopy, commonly measured by identifying the widest diameter and a second diameter at 90 degrees. Measurements are in feet and were derived from 2020 lidar data.
+
+```{r}
+#| label: perim-hist
+#| output: true
+#| echo: true
+# MIN_CROWN_BASE Histogram
+plothist("PERIM",forestry.all,xAxisLabel = "Projection of Tree Outer Boundary", title="Histogram of PERIM")
+```
+
+### Crown Area
+
+CROWN_AREA
+
+The upper, leafy portion of a tree comprising branches, foliage, and reproductive parts extending from the main trunk. As the primary site for photosynthesis, it acts as the interface for light, water, and gas exchange, with its spread often measured to the outer dripline. Measurements are in square feet and were derived from 2020 lidar data.
+
+```{r}
+#| label: crown-area-hist
+#| output: true
+#| echo: true
+# MIN_CROWN_BASE Histogram
+plothist("CROWN_AREA",forestry.all,xAxisLabel = "Crown Area: Leafy Upper Portion of Tree", title="Histogram of CROWN_AREA")
+```
+
+
+## Nonnumeric Variables
+
+### Nonnumeric Column Names
+
+```{r}
+nonnumeric.variables
+```
+
+```{r}
+# Time of planting
+forestry.all |> 
+  dplyr::select(DATE_PLANT) |> 
+  dplyr::filter(!is.na(DATE_PLANT)) |>
+  mutate(datetimePlant = ymd_hms(DATE_PLANT)) |> arrange(datetimePlant)
+```
+
+
+
+```{r}
+forestry.all |> dplyr::select(RETIREDDT) |> dplyr::filter(!is.na(RETIREDDT))
+```
+
+```{r}
+forestry.all |> dplyr::select(CONDITION) |> dplyr::filter(CONDITION == "Dead")
+```
+
+```{r}
+forestry.all |> dplyr::select(CONDITION) |> dplyr::filter(is.na(CONDITION))
+```
+
+
+
+```{r}
+nrow(forestry.all)
+```
+
+
+```{r}
+forestry.all$OBJECTID |> unique() |> length()
+```
+
+
+
+### Condition
+
+```{r}
+#| include: true
+#| echo: true
+#| eval: true
+forestry.all |> dplyr::select(CONDITION) |> unique()
+```
+
+```{r}
+#| include: true
+#| echo: true
+#| eval: true
+forestry.all |> dplyr::select(CONDITION) |> dplyr::filter(!is.na(CONDITION)) |> nrow()
+```
+
+```{r}
+forestry.all |> dplyr::pull(CONDITION) |> table()
+```
+
+
+
+```{r}
+#| include: true
+#| echo: true
+#| eval: true
+forestry.all |> dplyr::select(DBH, MBG_WIDTH, MBG_LENGTH, TBOX_L, TBOX_W, MAX_CROWN_HEIGHT, MAX_MEAN, MIN_CROWN_BASE, DTM_MEAN, PERIM, CONDITION) |>  summarise(across(everything(), ~ sum(is.na(.))))
+```
+
+```{r}
+#| include: true
+#| echo: true
+#| eval: true
+# Create forestry.initital data frame
+forestry.all |> dplyr::select(CONDITION, DBH, MBG_WIDTH, MBG_LENGTH, TBOX_L, TBOX_W, MAX_CROWN_HEIGHT, MAX_MEAN, MIN_CROWN_BASE, DTM_MEAN, PERIM) |> drop_na() |> relocate(CONDITION) -> forestry.initial
+```
+
+```{r, cache=TRUE}
+#| label: initial-pairs-plot-1
+#| output: true
+#| echo: true
+GGally::ggpairs(forestry.initial[2:5], progress=FALSE)
+```
+
+```{r, cache=TRUE}
+#| label: initial-pairs-plot-2
+#| output: true
+#| echo: true
+GGally::ggpairs(forestry.initial[5:8], progress=FALSE)
+```
+
+```{r, cache=TRUE}
+#| label: initial-pairs-plot-3
+#| output: true
+#| echo: true
+GGally::ggpairs(forestry.initial[,c(1,9,10,11)], progress=FALSE)
+```
+
+```{r, cache=TRUE}
+#| label: pairs-all-forestry.initial
+#| eval: FALSE
+pairs(forestry.initial[2:11])
+```
+
+
+```{r}
+forestry.initial[,1] |> head()
+```
+
+```{r}
+table(forestry.initial$CONDITION)
+```
+
+
+```{r}
+str(forestry.initial)
+```
+
+
+After reviewing the data we find several columns have more than 100,000 `NA`s and we removed them.
+
+We found invalid values in the data as well. Negative `DBH` values are present, there are extreme `DBH` values greater 100 inches, and an extreme `TBOX_L` outlier which was flagged for review.
+
+### EDA Appendix
+
+Below is my correspondence with DC Open Data.
+
+![First Message to DC Open Data](../screenshots/firstmessage.png)
+
+![Reply From DC Open Data](../screenshots/firstreply.png)
+
+## Data Cleaning and Imputation
+
+### MICE imputation
+
+```{r, cache=TRUE}
+#| execute: FALSE
+
+# Three erroneous values identified in our exploratory data analysis are removed
+# prior to applying MICE imputation to our data.
+cleantheforest <- function(data) {
+  data <- data[c(-109328,-206288,-160226),]
+  data |> mutate(MIN_CROWN_BASE = ifelse(MIN_CROWN_BASE < 0,0,MIN_CROWN_BASE)) -> data
+  return(data)
+}
+# Minimum Crown Base cannot be negative. This is an artifact from approximations 
+# done by lidar. The best guess here is to treat the negative values as zeroes 
+# though this may introduce bias.
+
+cleantheforest(forestry.all) -> cleaned.forest
+
+cleaned.forest |> 
+  dplyr::select(CONDITION, DBH, MBG_WIDTH, MBG_LENGTH, TBOX_L, 
+                TBOX_W, MAX_CROWN_HEIGHT, MAX_MEAN, MIN_CROWN_BASE, DTM_MEAN, 
+                PERIM) |> 
+  drop_na() |> 
+  relocate(CONDITION) -> forestry.droppednas
+
+clean.scaled <- cleaned.forest |>
+  mutate(across(where(is.numeric), ~ as.numeric(scale(.x))))
+
+imp <- shutup(mice(clean.scaled,printFlag = F))
+```
+
+### Completion of Imputation
+
+```{r, cache=TRUE}
+#| execute: FALSE
+imputed.forest <- complete(imp)
+```
+
+### Removing Remaining NAs
+
+```{r, cache=TRUE}
+# Some values were not able to be imputed with the available data. There are 
+# dropped from the data set.
+imputed.forest |> summarise(across(everything(), ~ sum(is.na(.x)))) |>
+  pivot_longer(everything(), names_to = "column", values_to = "n_na") |>
+  dplyr::filter(n_na > 0)
+```
+
+### Checking lost observations
+
+```{r, cache=TRUE}
+# We review the number of lost observations during the data preparation.
+nrow(imputed.forest |> 
+  dplyr::select(CONDITION, DBH, MBG_WIDTH, MBG_LENGTH, 
+                TBOX_L, TBOX_W, MAX_CROWN_HEIGHT, MAX_MEAN,
+                MIN_CROWN_BASE, DTM_MEAN, PERIM,
+                GENUS_NAME, SIDEWALK, WIRES, CURB, OWNERSHIP)) - nrow(imputed.forest |> 
+  dplyr::select(CONDITION, DBH, MBG_WIDTH, MBG_LENGTH, 
+                TBOX_L, TBOX_W, MAX_CROWN_HEIGHT, MAX_MEAN,
+                MIN_CROWN_BASE, DTM_MEAN, PERIM,
+                GENUS_NAME, SIDEWALK, WIRES, CURB, OWNERSHIP) |>
+    drop_na()
+  ) -> lostobservationcount
+
+lostobservationcount
+
+lostobservationcount / nrow(imputed.forest)
+```
+
+
+```{r, cache=TRUE}
+# A final check that 
+imputed.forest |> 
+  dplyr::select(CONDITION, DBH, MBG_WIDTH, MBG_LENGTH, 
+                TBOX_L, TBOX_W, MAX_CROWN_HEIGHT, MAX_MEAN,
+                MIN_CROWN_BASE, DTM_MEAN, PERIM,
+                GENUS_NAME, SIDEWALK, WIRES, CURB, OWNERSHIP) |>
+  summarise(across(everything(), ~ sum(is.na(.x))))
+```
+
+## Final Review of Data that can't be used
+
+```{r, cache=TRUE}
+# The columns that have no condition after our imputation
+# can't provide us with any training data to classify on.
+forest.ready <- imputed.forest |>
+  dplyr::select(CONDITION, DBH, MBG_WIDTH, MBG_LENGTH, 
+                TBOX_L, TBOX_W, MAX_CROWN_HEIGHT, MAX_MEAN,
+                MIN_CROWN_BASE, DTM_MEAN, PERIM,
+                GENUS_NAME, SIDEWALK, WIRES, CURB, OWNERSHIP) |> 
+  drop_na() |>
+  mutate(SIDEWALK = fct_lump_min(SIDEWALK, 
+                                 min = 1000, other_level = "Other")) |> 
+  mutate(WIRES = fct_lump_min(WIRES, min = 1000, other_level = "Other")) |> 
+  mutate(CURB = fct_lump_min(CURB, min = 1000, other_level = "Other")) |> 
+  mutate(OWNERSHIP = fct_lump_min(OWNERSHIP, 
+                                  min = 1000, other_level = "Other")) |> 
+  mutate(across(where(is.factor) & !CONDITION, ~ fct_lump_min(.x, min = 1000)))
+```
+
+```{r, cache=TRUE}
+# Confirm that NAs are removed.
+forest.ready |> summarize(across(everything(), ~ sum(is.na(.x))))
+```
+
+```{r, cache=TRUE}
+colnames(forest.ready)
+```
+
+```{r, cache=TRUE}
+nrow(forest.ready)
+```
+
+```{r, cache=TRUE}
+saveRDS(forest.ready, "../data/imputed_forestry.rds")
+```
+
+```{r}
+#| echo: False
+shutup <- function(x){
+  invisible(suppressMessages(x))
+}
+
+shutup(lapply(c("tidyverse", "class", "MASS", "mice", "tree", "randomForest", "nnet"), library, character.only=TRUE))
+
+imputed_forestry <- readRDS("../data/imputed_forestry.rds")
+
+forimp <- imputed_forestry
+
+forimp$Y <- as_factor(x = forimp$CONDITION) |> fct_relevel("Dead","Poor","Fair", "Good", "Excellent")
+
+forimp$genusfactor <- as.factor(forimp$GENUS_NAME)
+
+holdout.ratio <- 8/10
+
+holdout.size <- holdout.ratio * nrow(forimp)
+set.seed(8675309)
+holdout.index <- sample(1:nrow(forimp), holdout.size)
+
+holdout.data <- forimp[-holdout.index,]
+forimp <- forimp[holdout.index,]
+```
+
+Across the entire data set Tree Condition proportions
+
+```{r}
+counts <- table(forimp$Y)
+
+prop.tables.condition <- prop.table(counts) * 100
+prop.tables.condition |> knitr::kable(col.names = c("Cond.", "Percentage"))
+```
+
+```{r}
+#| include: false
+
+# variables used in presentation graphics
+dist_vars <- forestry.all |>
+  dplyr::filter(DBH > 0, DBH < 100) |>
+  dplyr::select(DBH, MBG_WIDTH, MBG_LENGTH, MAX_MEAN, MAX_CROWN_HEIGHT, TBOX_L) |>
+  pivot_longer(everything(), names_to = "variable", values_to = "value")
+```
+
+## Graphics: Exploratory Data Analysis (pt 1): Numeric Variables
+
+```{r}
+#| echo: false
+#| warning: false
+#| fig-width: 10
+#| fig-height: 5
+ggplot(dist_vars, aes(value)) +
+  geom_histogram(bins = 40, na.rm = TRUE) +
+  facet_wrap(~variable, scales = "free") +
+  theme_minimal()
+```
+
+## Graphics: Exploratory Data Analysis (pt 2): Numeric Variables
+
+```{r}
+#| echo: false
+#| warning: false
+#| fig-width: 10
+#| fig-height: 5
+print(
+  ggplot(dist_vars, aes(y = value)) +
+    geom_boxplot(na.rm = TRUE) +
+    facet_wrap(~variable, scales = "free_y") +
+    theme_minimal()
+)
+```
+
+# Modeling
+
+### Cat Watcher Function
+```{r}
+#| label: Cat Watcher Function
+# run_scripts_with_cat.R
+# Runs R scripts in parallel and shows a cat animation while you wait.
+#
+# Usage:
+#   source("run_scripts_with_cat.R")
+#   results <- run_scripts_with_cat(scripts, workers = 4)
+
+library(future)
+
+run_scripts_with_cat <- function(scripts, workers = 4, timeout = 1800) {
+
+  # Set up workers, and put the old plan back when finished
+  old_plan <- plan(multisession, workers = workers)
+  on.exit(plan(old_plan), add = TRUE)
+
+  scripts <- normalizePath(scripts)
+  start <- Sys.time()
+
+  # Launch every script in the background
+  jobs <- lapply(scripts, \(filepath)
+    future(source(filepath, local = TRUE, chdir = TRUE)$value, seed = TRUE))
+
+  # Cat animation frames
+  make_frame <- function(reach, eyes) {
+    top <- c(
+      "  |\\__/,|   (`\\",
+      paste0("  |", eyes, "  |.--.) )"),
+      " (  ◡◡  )     /"
+    )
+    bottom <- paste0(strrep(" ", 11 - reach), "@~(((^",
+                     strrep("_", 1 + reach), "(((/(((_/")
+    c(paste0(strrep(" ", 12), top), bottom)
+  }
+  reaches    <- c(0,     1,     2,     3,     2,     1)
+  eyes       <- c("_ _", "o o", "o o", "^ ^", "o o", "o o")
+  cat_frames <- Map(make_frame, reaches, eyes)
+
+  # Watch the jobs until they all finish
+  frame <- 1
+  repeat {
+    done    <- vapply(jobs, resolved, logical(1))
+    elapsed <- round(difftime(Sys.time(), start, units = "secs"))
+
+    if (interactive()) {
+      cat("\014")
+      cat(cat_frames[[frame]], sep = "\n")
+      cat(sprintf("\n[%ss] %d of %d jobs finished\n",
+                  elapsed, sum(done), length(jobs)))
+      flush.console()
+    }
+
+    if (all(done)) break
+    if (elapsed > timeout) stop("Timed out waiting for jobs")
+
+    frame <- frame %% length(cat_frames) + 1
+    Sys.sleep(0.5)
+  }
+
+  # Clear the animation, then collect results.
+  # value() also replays everything the scripts printed.
+  if (interactive()) cat("\014")
+  results <- value(jobs)
+  names(results) <- basename(scripts)
+
+  # Show the last cat frame under the script output
+  cat("\n")
+  cat(cat_frames[[frame]], sep = "\n")
+  cat(sprintf("\nAll %d jobs finished in %s seconds!\n", length(jobs), elapsed))
+
+  invisible(results)
+}
+```
+
+## Tuning Scripts Execution
+
+Each script saves cross validation results and holdout modeling. However, due to the time they take to compute the first seven scripts in parallel, but an eight script runs afterwards using four cores to save time.
+
+Please review each script in the `scripts` folders for the modeling step associated with it and the details. These are numbered in the order they were executed and are annotated.
+
+```{r}
+#| cache: false
+#| label: Seven scripts including tuning and holdout results
+scripts <- list.files("../scripts", pattern = "\\.R$", full.names = TRUE)
+scripts <- scripts[basename(scripts) != "04_RFtuning_mtry.R"]
+
+results <- run_scripts_with_cat(scripts, workers = 7, timeout = 1800)
+```
+
+```{r}
+#| label: Random Forest mtry tuning with 4 workers
+#| cache: false
+library(future)
+plan(multisession, workers = 4) # You must have 4 cores available
+
+system.time(source("../scripts/04_RFtuning_mtry.R", chdir = TRUE))
+
+plan(sequential)   # shut the workers down
+```
+
+```{r, cache=TRUE}
+#| label: KNN - 10 Fold Cross Validation with Plot
+# 10 Fold KNN CV results
+
+class.rate <- readRDS("../data/10foldcv_classrate100.RDS")
+
+plot(c(1:100), class.rate, xlab="K", ylab="Misclassification rate")
+```
+
+With a more efficient method of running KNN across multiple folds we were able to check up to 100. Using 70 most likely isn't worth it computationally but in this case of just testing the models we can use it to check the competing performance of the models.
+
+- **Overview:** *K Nearest Neighbors Method*
+We didn't have any  underlying assumptions for the KNN methodology as a non-parametric tool. We had to drop the categorical variables as they could be used with the distance based method. We tuned K to minimize misclassification.
+
+```{r}
+#| label: KNN - 10 Fold Cross Validation using FNN package and plot
+# 10 Fold KNN CV results
+
+# Using the FNN Package we were able to optimize doing 10 fold cross validation
+
+misclass.rate <- readRDS("../data/10foldcv_classrate100.RDS")
+
+plot(c(1:100), misclass.rate, xlab="K", ylab=" Misclassification Rate", pch = "+")
+```
+
+We do 10-fold CV for K = 1 to 100, using the FNN package (one neighbor search per fold, reused for every K) and find that error flattens after K ≈ 25; where the minimum is at K = 70. Going from K = 25 to K = 70 improves misclassification by less than 0.2%
+
+```{r}
+which.min(misclass.rate)
+```
+
+
+## Linear Discriminant Analysis
+
+We assumed our data is normally distributed and has equal covariance for the LDA analysis, and as it is scaled for MICE.
+
+And issue with running the method is that we found Max Mean and Max Crown Height were highly correlated at greater than 0.9. We also had the issue of PERIM, MBG_Length, and MBG_Width being highly correlated at more than 0.9. In our analysis we pruned   variables that carried the same information for both LDA and QDA
+
+```{r, cache=TRUE}
+#| label: LDA 10 Fold CV
+# Max Mean and Max Crown Height highly correlated > 0.9
+# PERIM, MBG_Length, and MBG_Width highly correlated > 0.9
+
+lda_grid <- readRDS("../data/lda_grid.rds")
+lda_grid
+```
+
+
+
+
+We tuned the prior (default = class proportions vs. equal) and the covariance estimation method with 10-fold CV Our best prior was the default with `method = "t"` (robust to outliers). Equal priors performed much worse, since they push predictions toward the rare classes
+
+We used the 11 predictors: DBH, MBG_WIDTH, TBOX_L, TBOX_W, MAX_CROWN_HEIGHT, MIN_CROWN_BASE, DTM_MEAN, SIDEWALK, WIRES, CURB, and OWNERSHIP.
+
+## Quadratic Discriminant Analysis
+
+For QDA we assumed a normal distribution again, but did not assume equal covariance.
+
+The same set of correlated variables were pruned as for LDA.We also dropped CURB and OWNERSHIP, two categorical variables, because some classes had too few trees to estimate a separate covariance matrix.
+
+```{r, cache=TRUE}
+#| label: QDA 10 Fold CV
+
+qda_grid <- readRDS("../data/qda_grid.rds")
+qda_grid
+```
+
+For QDA we tuned the same prior and method grid as LDA, using 10-fold CV.
+We again found the default prior to be the best but with `method = "moment"`.
+
+We used 9 predictors: DBH, MBG_WIDTH, TBOX_L, TBOX_W, MAX_CROWN_HEIGHT, MIN_CROWN_BASE, DTM_MEAN, SIDEWALK, and WIRES.
+
+## Random Forest
+
+We tuned our random Forest with by using OOB validation for mtry = 1 to 11.
+The best option was mtry = 2. The default (⌊√11⌋ = 3) was nearly identical, so the model is not very sensitive to mtry.
+
+```{r, cache=TRUE}
+#| label: Random Forest mtry OOB Validation
+
+rf_grid <- readRDS("../data/rf_grid.rds")
+rf_grid
+```
+
+```{r}
+which.min(rf_grid$class.rate)
+```
+
+When tuning ntrees the OOB error flattens by about 100–200 trees, so the default of 500 is plenty.
+
+
+```{r}
+err <- readRDS("../data/rf_err_rate.rds")
+plot(err[, "OOB"], type = "l", xlab = "Number of trees", ylab = "OOB misclassification")
+```
+
+We tuned nodesize at the values (1, 5, 10, 20, 50) and found more nodes made no meaningful difference, so we kept the default of 1.
+
+
+```{r}
+#| label: Random Forest Nodesize Tuning
+
+nodesize_grid <- readRDS("../data/rf_nodesize_grid.rds")
+nodesize_grid
+```
+
+The final settings chosen were mtry = 2, ntree = 500, nodesize = 1.
+
+## Neural Network Validation
+
+We used a single hidden layer neural network with no distributional assumptions. We already had scaled inputs from our MICE process. We trained the neural networks with class weights, so each condition class counts equally.
+
+```{r}
+#| label: Neural Network 3 Fold CV
+
+nn_grid <- readRDS("../data/nn_grid.rds")
+nn_grid
+```
+
+We tuned hidden layer size and weight decay with 3-fold CV on a 20% stratified sample, for speed and scored by balanced accuracy, since the model is class-weighted
+
+We found the best parameters to be size = 3 and decay = 0.01
+
+## Holdout data comparison
+
+We found that random Forest had the lowest holdout misclassification (27.9%)
+but KNN, LDA, and the unweighted neural network were close behind (about 28.4%). This is close to just the baseline 71.5% of the data that is labeled good. On the holdout data QDA rose from 33.4% in CV to 37.2% on the holdout, which is a sign of overfitting. However, we see the class-weighted neural network had the worst misclassification but the best balanced accuracy.
+
+```{r}
+#| label: Balanced Holdout Results
+
+results.holdout.balanced <- readRDS("../data/holdout_results_balanced.rds")
+results.holdout.balanced
+```
+
+The balanced accuracy averages each class's recall; random guessing across 5 classes gives 20%. We see KNN, LDA, and the unweighted neural network score close to 20% and this suggests they predict mostly the majority class. Their low misclassification largely reflects class imbalance. The class-weighted neural network (37.5%) gives up overall accuracy to recognize the rarer condition classes. The choice of best model depends on the goal: overall accuracy (Random Forest) or identifying trees in poor condition (weighted neural network).
+
+We see that a random forest does best at predicting across all classes, but when it comes to balanced accuracy the weighted neural network performs the best. As a future step it may be worthwhile to consider combining the models. When both a random forest and the weighted neural network agree, we should have high confidence in the class prediction.
+
+If they do not agree, we can use this as an opportunity to predict the other class.  We could attempt to implement a new decision point or separate modeling when there is a disagreement. In this way we can improve the prediction of rare classes.
